@@ -11,12 +11,15 @@ from click.testing import CliRunner
 from PIL import features
 
 from tests.conftest import banner_png, png
-
-# A real 2x2 GIF, well under any inline threshold used below.
-TINY_GIF = base64.b64decode("R0lGODlhAgACAIAAAAAAAP///yH5BAEAAAAALAAAAAACAAIAAAICRAEAOw==")
 from webtim import __version__
 from webtim.build import MANIFEST_SCHEMA, BuildError, build
 from webtim.cli import main
+
+# A real 2x2 GIF, well under any inline threshold used below.
+TINY_GIF = base64.b64decode("R0lGODlhAgACAIAAAAAAAP///yH5BAEAAAAALAAAAAACAAIAAAICRAEAOw==")
+
+# The six keys every asset entry publishes; both `_manifest` branches must agree on them.
+ENTRY_KEYS = {"original", "final", "sha256", "type", "hashed", "reason"}
 
 # The pipeline rewrites these in place on every build (minification), and rewrites refs inside
 # them whenever the asset graph changes, so their shipped bytes are not their input's.
@@ -82,7 +85,7 @@ def test_manifest_publishes_exactly_the_schema_its_consumers_read(tmp_path):
     assert data["dry_run"] is False
     assert data["assets"]
     for entry in data["assets"]:
-        assert set(entry) == {"original", "final", "sha256", "type", "hashed", "reason"}
+        assert set(entry) == ENTRY_KEYS
         for key in ("original", "final"):
             value = entry[key]
             assert isinstance(value, str) and value
@@ -103,21 +106,20 @@ def test_manifest_publishes_exactly_the_schema_its_consumers_read(tmp_path):
 
     # `_manifest` builds entries in a second branch when hashing is off; it must publish the
     # same six keys, or a consumer reading a non-hashed manifest sees a different shape.
-    unhashed_path = tmp_path / "unhashed.json"
-    run([site, "-o", tmp_path / "out-unhashed", "--manifest", unhashed_path])
+    unhashed_path, unhashed_out = tmp_path / "unhashed.json", tmp_path / "out-unhashed"
+    run([site, "-o", unhashed_out, "--manifest", unhashed_path])
     unhashed = json.loads(unhashed_path.read_text())
     assert set(unhashed) == set(data)
-    assert unhashed["assets"]
     untouched = []
     for entry in unhashed["assets"]:
-        assert set(entry) == {"original", "final", "sha256", "type", "hashed", "reason"}
+        assert set(entry) == ENTRY_KEYS
         assert entry["hashed"] is False and entry["final"] == entry["original"]
-        assert re.fullmatch(r"[0-9a-f]{64}", entry["sha256"])
         assert isinstance(entry["type"], str) and "/" in entry["type"]
-        # Unhashed means the asset ships under its input name, so the declared digest must always
-        # be the digest of the bytes actually written: a stale or transformed unhashed copy would
-        # otherwise pass a shape-only check.
-        written = (tmp_path / "out-unhashed" / entry["final"]).read_bytes()
+        # Unhashed means the asset ships under its input name, so the declared digest must be the
+        # digest of the promoted bytes: a stale or transformed copy would otherwise pass a
+        # shape-only check. The equality also proves the digest's 64-hex shape, so nothing here
+        # repeats that check; the loop is not vacuous because it must claim at least one asset.
+        written = (unhashed_out / entry["final"]).read_bytes()
         assert hashlib.sha256(written).hexdigest() == entry["sha256"], entry["original"]
         # The untouched-input claim only holds for an asset no transform rewrites. Minification
         # rewrites CSS/JS in place every build, and a converted image ships under a name its input
@@ -271,7 +273,6 @@ def test_unhashed_manifest_omits_an_inlined_asset_and_verifies_what_ships(tmp_pa
     by_original = {entry["original"]: entry for entry in data["assets"]}
 
     # (a) the asset inlined away is neither shipped nor listed
-    assert "img/tiny.gif" not in by_original
     assert not (out / "img" / "tiny.gif").exists()
     assert set(by_original) == {"css/app.css", "img/big.png", "img/dot.png"}
 
@@ -333,7 +334,6 @@ def test_hashed_manifest_after_inlining_matches_the_rewritten_graph(tmp_path):
     # (a) the inlined-away file is gone, and no entry names it under its original or hashed name
     assert not any("tiny.gif" in entry["original"] or "tiny.gif" in entry["final"]
                    for entry in data["assets"])
-    assert "img/tiny.gif" not in by_original
 
     # (b) every entry names a file that is actually in the shipped tree
     for entry in data["assets"]:
@@ -341,23 +341,20 @@ def test_hashed_manifest_after_inlining_matches_the_rewritten_graph(tmp_path):
 
     # ...and the dropped file is not on disk either, so nothing was written under a stray name
     images = sorted(p.name for p in (out / "img").iterdir())
-    assert len(images) == 2 and "tiny" not in " ".join(images), images
+    assert len(images) == 2, images
     assert "dot.png" in images
     assert any(name.startswith("big.") and name.endswith(".png") for name in images), images
     transformations = json.loads(report.read_text())["transformations"]
     assert transformations["inlined"] == 2
     assert transformations["dropped"] == 1
     assert transformations["hashed"] == 2 and transformations["hashed_skipped"] == 1
-    # (c) every digest is over the shipped bytes; the one entry that could not be hashed ships its
-    # input bytes exactly, and each hashed name carries the leading 8 characters of its own digest
+    # (c) every digest is over the shipped bytes, and the entry that could not be hashed ships its
+    # input bytes exactly. The hashed-name/digest invariant is already pinned by the contract test
+    # above for every hashed entry, so it is not repeated here.
     for entry in data["assets"]:
         shipped = (out / entry["final"]).read_bytes()
         assert hashlib.sha256(shipped).hexdigest() == entry["sha256"], entry["final"]
-        if entry["hashed"]:
-            name_hash = re.search(r"\.([0-9a-f]+)\.[^.]+$", entry["final"])
-            assert name_hash is not None, entry["final"]
-            assert name_hash.group(1) == entry["sha256"][:8] == entry["final"].split(".")[-2]
-        else:
+        if not entry["hashed"]:
             assert (site / entry["final"]).read_bytes() == shipped, entry["final"]
     kept = by_original["img/dot.png"]
     assert kept["hashed"] is False and kept["final"] == "img/dot.png"
@@ -369,7 +366,7 @@ def test_hashed_manifest_after_inlining_matches_the_rewritten_graph(tmp_path):
     # URL resolves to a file the build wrote - the rewritten names, never the pre-hash ones
     css = (out / by_original["css/app.css"]["final"]).read_text()
     html = (out / "index.html").read_text()
-    assert b"data:image/gif;base64," in css.encode("utf-8") and "tiny.gif" not in css
+    assert "data:image/gif;base64," in css and "tiny.gif" not in css
     assert by_original["img/big.png"]["final"] in css and "img/big.png" not in css
     assert by_original["img/big.png"]["final"] in html and "img/big.png" not in html
     assert by_original["css/app.css"]["final"] in html and "css/app.css" not in html
