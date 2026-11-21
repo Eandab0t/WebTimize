@@ -6,6 +6,7 @@ from pathlib import PurePosixPath
 import pytest
 from click.testing import CliRunner
 
+from webtim import __version__
 from webtim.build import MANIFEST_SCHEMA, BuildError, build
 from webtim.cli import main
 
@@ -57,6 +58,10 @@ def test_manifest_publishes_exactly_the_schema_its_consumers_read(tmp_path):
     assert set(data["tool"]) == {"name", "version"}
     assert data["tool"]["name"] == "webtim"
     assert isinstance(data["tool"]["version"], str) and data["tool"]["version"]
+    # Inspector trusts these values structurally, so the producer must agree with itself: a version
+    # bump that forgets the manifest, or a hash length that disagrees with the names it writes,
+    # fails here rather than only in a consumer's frozen fixture.
+    assert data["tool"]["version"] == __version__
     assert data["hash_algorithm"] == "sha256"
     assert data["hash_length"] == 8
     assert data["dry_run"] is False
@@ -72,6 +77,14 @@ def test_manifest_publishes_exactly_the_schema_its_consumers_read(tmp_path):
         assert isinstance(entry["type"], str) and "/" in entry["type"]
         assert isinstance(entry["hashed"], bool)
         assert entry["reason"] is None or isinstance(entry["reason"], str)
+        if entry["hashed"]:
+            # The published hash_length is the length of the digest segment in the filename, and
+            # that segment must be the leading prefix of the entry's own full digest.
+            name_hash = re.search(r"\.([0-9a-f]+)\.[^.]+$", entry["final"])
+            assert name_hash is not None, entry["final"]
+            assert len(name_hash.group(1)) == data["hash_length"], entry["final"]
+            assert name_hash.group(1) == entry["sha256"][: data["hash_length"]], entry["final"]
+    assert any(entry["hashed"] for entry in data["assets"]), "the hashed branch must hash something"
 
     # `_manifest` builds entries in a second branch when hashing is off; it must publish the
     # same six keys, or a consumer reading a non-hashed manifest sees a different shape.
