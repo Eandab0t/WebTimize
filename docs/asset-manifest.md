@@ -114,14 +114,18 @@ validation checked every entry's `final` file and `sha256` against the actual ou
 ## Consuming it
 
 ```python
+from urllib.parse import quote
+
 assets = json.load(open("assets.json"))["assets"]
-# `final` is the published name and the only one a request can use. `original` is a lookup key for
-# a pre-hash spelling: a name that is not a key here never reached the output (inlined, or replaced
-# by `--webp`), so it has no URL to fall back to.
+# `final` is the published name and the only one a request can use. It is a raw filesystem path -
+# manifests carry names with spaces, `%`, `#`, `?` and non-ASCII text - so encode it the way the
+# build encodes the references it writes: percent-encoded, with `/` kept.
+# `original` is a lookup key for a pre-hash spelling; a name that is not a key here never reached
+# the output (inlined, or replaced by `--webp`).
 published = {a["original"]: a["final"] for a in assets}
 
 def url_for(pre_hash_name):
-    return "/" + published[pre_hash_name]
+    return "/" + quote(published[pre_hash_name], safe="/")
 ```
 
 ## Limits
