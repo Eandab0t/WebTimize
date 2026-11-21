@@ -31,7 +31,7 @@ static-site frameworks can read it instead of guessing hashed names.
 | `schema_version` | `1`; increments only on a breaking change to the shape |
 | `hash_algorithm`, `hash_length` | The content hash and the number of hex characters used in a name |
 | `dry_run` | `true` when written by `--dry-run` (the mapping is what a real build would produce) |
-| `assets[]` | One entry per hashable asset, sorted by `original` (byte order) |
+| `assets[]` | One entry per hashable file still in the output graph, sorted by `original` (byte order) |
 | `original` | The asset's name relative to the output root with POSIX separators, just before hashing. It is the pre-hash name in the output graph, not necessarily a file in the input: `--webp` lists the converted `<name>.webp`, and `--avif` lists the added `<name>.avif` beside the kept original. Only `final` is guaranteed to name a file in the published output |
 | `final` | Path relative to the output directory; equals `original` when not renamed |
 | `sha256` | Hex digest of the bytes that ship; for a hashed asset these are the bytes its name encodes |
@@ -41,26 +41,36 @@ static-site frameworks can read it instead of guessing hashed names.
 
 ## Which assets are listed
 
-Every file whose extension is hashable: CSS, JavaScript, fonts (`.woff`, `.woff2`, `.ttf`, `.otf`)
-and images (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.avif`, `.svg`). HTML is not hashable — it is
-the entry point and is served `no-cache`.
+Every file in the output graph whose extension is hashable: CSS, JavaScript, fonts (`.woff`,
+`.woff2`, `.ttf`, `.otf`) and images (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.avif`, `.svg`).
+HTML is not hashable — it is the entry point and is served `no-cache`.
+
+Entries count output files, not input files: one input asset yields zero, one or two of them.
+
+- **zero** — `inline_small` replaces an image's references with a `data:` URI and then deletes the
+  file when no other text still names it, so an inlined image has no entry; the source of a `--webp`
+  replacement also leaves the graph in `_rename` and comes back only if something still names it.
+- **one** — a copied or hashed asset, and `--webp`, where the converted `img/hero.webp` name
+  replaces the source `img/hero.png` name.
+- **two** — `--avif`, which adds `img/photo.avif` beside the kept `img/photo.png`; and the keep-both
+  case in `_rename`, where an unrewritable reference (an absolute `og:image` URL, say) keeps the old
+  file, so the renamed and unrenamed copies both ship.
 
 ## Converted assets (`--webp`, `--avif`)
 
-A conversion creates or replaces names before hashing runs, so `original` records what the asset is
-called in the output graph at that point, not what it was called in the input. Two committed fixture
-builds pin the shape.
+A conversion runs before hashing, so it decides which entries exist and what they are named. Two
+committed fixture builds pin the shape.
 
-`--webp` replaces the source image (there is no `<picture>` fallback), so the input `img/hero.png` is
-not listed at all:
+`--webp` replaces the source image (there is no `<picture>` fallback), so this build lists only the
+converted name:
 
 ```json
 { "original": "img/hero.webp", "final": "img/hero.5f5a7a92.webp", "sha256": "5f5a7a92…", "type": "image/webp", "hashed": true, "reason": null }
 ```
 
-`--avif` is additive: the input image stays as the fallback and the alternate is added beside it, so
-one source image yields two entries. The `.avif` name was invented by the conversion and exists in no
-input tree; the kept fallback's `original` happens to equal its input path:
+`--avif` is additive: the input image stays as the fallback and the alternate is added beside it. The
+`.avif` name was invented by the conversion and exists in no input tree; the kept fallback's
+`original` happens to equal its input path:
 
 ```json
 [
@@ -70,9 +80,7 @@ input tree; the kept fallback's `original` happens to equal its input path:
 ```
 
 With `--hash` those become `img/photo.<hash>.avif` and `img/photo.<hash>.png`. Resolve references
-through the manifest (`original` → `final`) and never use `original` to locate an input file. A
-replaced image has no entry under its old name unless an unrewritable reference still names that
-file, in which case both copies ship and the old name is listed as its own asset.
+through the manifest (`original` → `final`) and never use `original` to locate an input file.
 
 ## Skip reasons
 
