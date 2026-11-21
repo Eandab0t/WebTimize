@@ -5,6 +5,7 @@ from pathlib import PurePosixPath
 
 import pytest
 from click.testing import CliRunner
+from PIL import features
 
 from tests.conftest import banner_png
 from webtim import __version__
@@ -173,6 +174,63 @@ def test_unhashed_manifest_stays_true_when_a_conversion_rewrites_the_stylesheet(
         written = (out / entry["final"]).read_bytes()
         assert hashlib.sha256(written).hexdigest() == entry["sha256"], name
         assert (site / name).read_bytes() == written, name
+
+
+@pytest.mark.skipif(not features.check("avif"), reason="Pillow has no AVIF support")
+def test_unhashed_manifest_keeps_the_avif_fallback_and_its_input_bytes(tmp_path):
+    """`--avif` without `--hash`: the original stays as the `<picture>` fallback, so it is untouched.
+
+    The other conversion path (WebP) renames the image and drops the original, which is why the
+    untouched-input claim cannot apply to it. AVIF is additive instead: `name.png` is kept byte for
+    byte as the fallback source, `name.avif` is a new name the input never had, and a CSS `url()`
+    has no `<picture>` slot so the stylesheet keeps naming the original file.
+    """
+    site = tmp_path / "site"
+    (site / "css").mkdir(parents=True)
+    (site / "img").mkdir()
+    (site / "index.html").write_text(
+        '<link href="css/app.css" rel="stylesheet">\n<img src="img/banner.png" alt="b">\n'
+    )
+    (site / "css" / "app.css").write_text(
+        '.hero { background: url("../img/banner.png") no-repeat; }\nbody{color:red}\n'
+    )
+    (site / "img" / "banner.png").write_bytes(banner_png())
+    manifest, report = tmp_path / "assets.json", tmp_path / "report.json"
+    out = tmp_path / "out"
+    run([site, "-o", out, "--avif", "--manifest", manifest, "--report", report])
+
+    assert json.loads(report.read_text())["transformations"]["avif"] == 1
+    data = json.loads(manifest.read_text())
+    by_original = {entry["original"]: entry for entry in data["assets"]}
+    # both the fallback and the alternate are published, each under its own name
+    assert set(by_original) == {"css/app.css", "img/banner.avif", "img/banner.png"}
+
+    # the digest claim is unconditional: every unhashed entry describes the bytes actually shipped
+    for entry in data["assets"]:
+        assert entry["hashed"] is False and entry["final"] == entry["original"]
+        shipped = (out / entry["final"]).read_bytes()
+        assert hashlib.sha256(shipped).hexdigest() == entry["sha256"], entry["original"]
+
+    # the fallback keeps its input name, MIME type and input bytes: this fails if the producer ever
+    # starts dropping the original after converting it
+    fallback = by_original["img/banner.png"]
+    assert fallback["type"] == "image/png"
+    assert (site / fallback["final"]).read_bytes() == (out / fallback["final"]).read_bytes()
+
+    # the alternate is additive: a name no input file had, an AVIF type, and smaller than the PNG
+    alternate = by_original["img/banner.avif"]
+    assert alternate["type"] == "image/avif" and not (site / alternate["final"]).exists()
+    assert (out / alternate["final"]).stat().st_size < (out / fallback["final"]).stat().st_size
+
+    # the reference is rewritten where a fallback slot exists, and that slot keeps the original
+    html = (out / "index.html").read_bytes()
+    assert b"<picture>" in html and b"</picture>" in html
+    assert re.search(rb'srcset="?img/banner\.avif"? type="?image/avif"?', html)
+    assert re.search(rb'src="?img/banner\.png"?', html)
+    # a CSS url() has no <picture> slot, so the stylesheet keeps naming the original, which exists
+    css = (out / "css" / "app.css").read_bytes()
+    assert b"img/banner.png" in css and b".avif" not in css
+    assert css != (site / "css" / "app.css").read_bytes()  # minified, hence scoped out below
 
 
 def test_manifest_is_deterministic(site_dir, tmp_path):
