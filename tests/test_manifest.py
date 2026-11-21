@@ -1,10 +1,12 @@
 import hashlib
 import json
+import re
+from pathlib import PurePosixPath
 
 import pytest
 from click.testing import CliRunner
 
-from webtim.build import BuildError, build
+from webtim.build import MANIFEST_SCHEMA, BuildError, build
 from webtim.cli import main
 
 
@@ -32,6 +34,57 @@ def test_manifest_maps_hashed_assets_and_records_skips(site_dir, tmp_path):
         if entry["hashed"]:
             shipped = (out / entry["final"]).read_bytes()
             assert hashlib.sha256(shipped).hexdigest() == entry["sha256"]
+
+
+def test_manifest_publishes_exactly_the_schema_its_consumers_read(tmp_path):
+    """The real export path, checked against the contract Inspector's verify depends on.
+
+    Inspector freezes a copy of this schema as a fixture; if a key, type or value here changes,
+    this test fails in the producer instead of leaving that fixture silently stale.
+    """
+    site = tmp_path / "site"
+    (site / "css").mkdir(parents=True)
+    (site / "index.html").write_text('<link href="css/a.css" rel="stylesheet">')
+    (site / "css" / "a.css").write_text("body{color:red}")
+    manifest_path = tmp_path / "assets.json"
+    run([site, "-o", tmp_path / "out", "--hash", "--manifest", manifest_path])
+    data = json.loads(manifest_path.read_text())
+
+    assert set(data) == {
+        "schema_version", "tool", "hash_algorithm", "hash_length", "dry_run", "assets"
+    }
+    assert data["schema_version"] == MANIFEST_SCHEMA == 1
+    assert set(data["tool"]) == {"name", "version"}
+    assert data["tool"]["name"] == "webtim"
+    assert isinstance(data["tool"]["version"], str) and data["tool"]["version"]
+    assert data["hash_algorithm"] == "sha256"
+    assert data["hash_length"] == 8
+    assert data["dry_run"] is False
+    assert data["assets"]
+    for entry in data["assets"]:
+        assert set(entry) == {"original", "final", "sha256", "type", "hashed", "reason"}
+        for key in ("original", "final"):
+            value = entry[key]
+            assert isinstance(value, str) and value
+            path = PurePosixPath(value)
+            assert not path.is_absolute() and ".." not in path.parts and "\\" not in value
+        assert re.fullmatch(r"[0-9a-f]{64}", entry["sha256"])
+        assert isinstance(entry["type"], str) and "/" in entry["type"]
+        assert isinstance(entry["hashed"], bool)
+        assert entry["reason"] is None or isinstance(entry["reason"], str)
+
+    # `_manifest` builds entries in a second branch when hashing is off; it must publish the
+    # same six keys, or a consumer reading a non-hashed manifest sees a different shape.
+    unhashed_path = tmp_path / "unhashed.json"
+    run([site, "-o", tmp_path / "out-unhashed", "--manifest", unhashed_path])
+    unhashed = json.loads(unhashed_path.read_text())
+    assert set(unhashed) == set(data)
+    assert unhashed["assets"]
+    for entry in unhashed["assets"]:
+        assert set(entry) == {"original", "final", "sha256", "type", "hashed", "reason"}
+        assert entry["hashed"] is False and entry["final"] == entry["original"]
+        assert re.fullmatch(r"[0-9a-f]{64}", entry["sha256"])
+        assert isinstance(entry["type"], str) and "/" in entry["type"]
 
 
 def test_manifest_is_deterministic(site_dir, tmp_path):
