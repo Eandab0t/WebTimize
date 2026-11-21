@@ -98,6 +98,12 @@ def test_manifest_publishes_exactly_the_schema_its_consumers_read(tmp_path):
         assert entry["hashed"] is False and entry["final"] == entry["original"]
         assert re.fullmatch(r"[0-9a-f]{64}", entry["sha256"])
         assert isinstance(entry["type"], str) and "/" in entry["type"]
+        # Unhashed means the asset ships under its input name, so the declared digest must be the
+        # digest of the bytes actually written, and those bytes must be the untouched input file:
+        # a stale or transformed unhashed copy would otherwise pass a shape-only check.
+        written = (tmp_path / "out-unhashed" / entry["final"]).read_bytes()
+        assert hashlib.sha256(written).hexdigest() == entry["sha256"], entry["original"]
+        assert (site / entry["original"]).read_bytes() == written, entry["original"]
 
 
 def test_manifest_is_deterministic(site_dir, tmp_path):
