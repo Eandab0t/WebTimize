@@ -1,8 +1,6 @@
 import gzip
 import json
 import re
-import subprocess
-import sys
 
 import brotli
 from click.testing import CliRunner
