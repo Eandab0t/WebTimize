@@ -83,4 +83,10 @@ def test_webp_and_avif_cannot_be_combined(site_dir, tmp_path):
     with pytest.raises(BuildError, match="cannot be combined"):
         build(site_dir, tmp_path / "out", webp=True, avif=True)
     result = CliRunner().invoke(main, [str(site_dir), "--webp", "--avif", "--dry-run"])
-    assert result.exit_code != 0 and "cannot be combined" in result.output
+    # The CLI refuses before it builds: exit 2 is click's usage-error code (the documented rejection)
+    # and the diagnostic is the CLI's own, on stderr. The build() guard above is only the library
+    # backstop - if the flags reached it instead, main() would turn BuildError into ClickException,
+    # exit 1 and read as a failed build rather than a usage error, so this has to pin the CLI branch.
+    assert result.exit_code == 2, result.output
+    assert "--avif and --webp cannot be combined: choose one image format" in result.stderr
+    assert result.stdout == "", "a refused run must not print build output"
