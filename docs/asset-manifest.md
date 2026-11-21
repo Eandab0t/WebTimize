@@ -1,8 +1,8 @@
 # Asset manifest (`--manifest`)
 
-`webtim ./site -o ./dist --hash --manifest assets.json` writes a JSON file that maps every hashable asset's
-original path to the name it ships under. Deployment pipelines, CDNs and static-site frameworks can
-read it instead of guessing hashed names.
+`webtim ./site -o ./dist --hash --manifest assets.json` writes a JSON file that maps every hashable
+asset's pre-hash name in the output graph to the name it ships under. Deployment pipelines, CDNs and
+static-site frameworks can read it instead of guessing hashed names.
 
 ## Shape (schema v1)
 
@@ -32,7 +32,7 @@ read it instead of guessing hashed names.
 | `hash_algorithm`, `hash_length` | The content hash and the number of hex characters used in a name |
 | `dry_run` | `true` when written by `--dry-run` (the mapping is what a real build would produce) |
 | `assets[]` | One entry per hashable asset, sorted by `original` (byte order) |
-| `original` | Path relative to the site root with POSIX separators, as the file exists just before hashing: normally the input path, but after `--webp` it is the converted `<name>.webp` (the source is replaced, so the `.jpg`/`.png` path does not appear), and the `--avif` copy added beside it is listed under its own `.avif` name |
+| `original` | The asset's name relative to the output root with POSIX separators, just before hashing. It is the pre-hash name in the output graph, not necessarily a file in the input: `--webp` lists the converted `<name>.webp`, and `--avif` lists the added `<name>.avif` beside the kept original. Only `final` is guaranteed to name a file in the published output |
 | `final` | Path relative to the output directory; equals `original` when not renamed |
 | `sha256` | Hex digest of the bytes that ship; for a hashed asset these are the bytes its name encodes |
 | `type` | MIME type from the extension (`text/css`, `text/javascript`, `image/png`, `font/woff2`, …) |
@@ -44,6 +44,35 @@ read it instead of guessing hashed names.
 Every file whose extension is hashable: CSS, JavaScript, fonts (`.woff`, `.woff2`, `.ttf`, `.otf`)
 and images (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.avif`, `.svg`). HTML is not hashable — it is
 the entry point and is served `no-cache`.
+
+## Converted assets (`--webp`, `--avif`)
+
+A conversion creates or replaces names before hashing runs, so `original` records what the asset is
+called in the output graph at that point, not what it was called in the input. Two committed fixture
+builds pin the shape.
+
+`--webp` replaces the source image (there is no `<picture>` fallback), so the input `img/hero.png` is
+not listed at all:
+
+```json
+{ "original": "img/hero.webp", "final": "img/hero.5f5a7a92.webp", "sha256": "5f5a7a92…", "type": "image/webp", "hashed": true, "reason": null }
+```
+
+`--avif` is additive: the input image stays as the fallback and the alternate is added beside it, so
+one source image yields two entries. The `.avif` name was invented by the conversion and exists in no
+input tree; the kept fallback's `original` happens to equal its input path:
+
+```json
+[
+  { "original": "img/photo.avif", "final": "img/photo.avif", "sha256": "52234ace…", "type": "image/avif", "hashed": false, "reason": "hashing not enabled" },
+  { "original": "img/photo.png", "final": "img/photo.png", "sha256": "e225507c…", "type": "image/png", "hashed": false, "reason": "hashing not enabled" }
+]
+```
+
+With `--hash` those become `img/photo.<hash>.avif` and `img/photo.<hash>.png`. Resolve references
+through the manifest (`original` → `final`) and never use `original` to locate an input file. A
+replaced image has no entry under its old name unless an unrewritable reference still names that
+file, in which case both copies ship and the old name is listed as its own asset.
 
 ## Skip reasons
 
@@ -84,9 +113,8 @@ url_for = lambda original: "/" + mapping.get(original, original)
 - The manifest describes assets webtim could see by reference; runtime-constructed URLs are listed
   as skipped, not guessed. This includes literal filename prefixes such as `"/img/runtime-" + n`
   as well as directory prefixes.
-- AVIF conversion keeps the original file; both the original and the `.avif` appear as separate
-  entries. With `--hash` they become `<name>.<hash>.avif` and `<name>.<hash>.<ext>`, and each entry's
-  `sha256` is the digest of that entry's own shipped bytes.
+- AVIF hashing: with `--hash` the kept original and its alternate become `<name>.<hash>.<ext>` and
+  `<name>.<hash>.avif`, and each entry's `sha256` is the digest of that entry's own shipped bytes.
 - The manifest is written atomically after the output is promoted, so it always describes the
   published build. If the build fails, any previous manifest is left untouched.
 - `--manifest` may not be inside the output directory (promotion replaces it) or inside the input
