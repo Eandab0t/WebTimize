@@ -6,9 +6,14 @@ from pathlib import PurePosixPath
 import pytest
 from click.testing import CliRunner
 
+from tests.conftest import banner_png
 from webtim import __version__
 from webtim.build import MANIFEST_SCHEMA, BuildError, build
 from webtim.cli import main
+
+# The pipeline rewrites these in place on every build (minification), and rewrites refs inside
+# them whenever the asset graph changes, so their shipped bytes are not their input's.
+IN_PLACE_REWRITTEN = {".css", ".js"}
 
 
 def run(args):
@@ -45,8 +50,11 @@ def test_manifest_publishes_exactly_the_schema_its_consumers_read(tmp_path):
     """
     site = tmp_path / "site"
     (site / "css").mkdir(parents=True)
+    (site / "img").mkdir()
     (site / "index.html").write_text('<link href="css/a.css" rel="stylesheet">')
     (site / "css" / "a.css").write_text("body{color:red}")
+    # Nothing transforms an SVG: no flags are passed, and it is not CSS/JS or a convertible image.
+    (site / "img" / "keep.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"></svg>')
     manifest_path = tmp_path / "assets.json"
     run([site, "-o", tmp_path / "out", "--hash", "--manifest", manifest_path])
     data = json.loads(manifest_path.read_text())
@@ -93,17 +101,78 @@ def test_manifest_publishes_exactly_the_schema_its_consumers_read(tmp_path):
     unhashed = json.loads(unhashed_path.read_text())
     assert set(unhashed) == set(data)
     assert unhashed["assets"]
+    untouched = []
     for entry in unhashed["assets"]:
         assert set(entry) == {"original", "final", "sha256", "type", "hashed", "reason"}
         assert entry["hashed"] is False and entry["final"] == entry["original"]
         assert re.fullmatch(r"[0-9a-f]{64}", entry["sha256"])
         assert isinstance(entry["type"], str) and "/" in entry["type"]
-        # Unhashed means the asset ships under its input name, so the declared digest must be the
-        # digest of the bytes actually written, and those bytes must be the untouched input file:
-        # a stale or transformed unhashed copy would otherwise pass a shape-only check.
+        # Unhashed means the asset ships under its input name, so the declared digest must always
+        # be the digest of the bytes actually written: a stale or transformed unhashed copy would
+        # otherwise pass a shape-only check.
         written = (tmp_path / "out-unhashed" / entry["final"]).read_bytes()
         assert hashlib.sha256(written).hexdigest() == entry["sha256"], entry["original"]
-        assert (site / entry["original"]).read_bytes() == written, entry["original"]
+        # The untouched-input claim only holds for an asset no transform rewrites. Minification
+        # rewrites CSS/JS in place every build, and a converted image ships under a name its input
+        # never had, so those entries are excluded instead of being asserted false.
+        source = site / entry["final"]
+        if source.suffix not in IN_PLACE_REWRITTEN and source.exists():
+            assert source.read_bytes() == written, entry["original"]
+            untouched.append(entry["original"])
+    assert untouched, "the untouched-input claim needs at least one asset that no transform rewrites"
+
+
+def test_unhashed_manifest_stays_true_when_a_conversion_rewrites_the_stylesheet(tmp_path):
+    """`--webp` without `--hash`: the stylesheet legitimately changes, the manifest must still be true.
+
+    The PNG is converted to WebP and then dropped, so the CSS that names it is rewritten to the
+    new URL (on top of the minification every build applies). Nothing about the converted entry
+    can be compared with an input file -- no file of that name ever existed -- so the manifest's
+    digest is the only truth available there, and the untouched-input check belongs on the asset
+    no transform touched.
+    """
+    site = tmp_path / "site"
+    (site / "css").mkdir(parents=True)
+    (site / "img").mkdir()
+    (site / "index.html").write_text('<link href="css/app.css" rel="stylesheet">')
+    (site / "css" / "app.css").write_text(
+        '.hero { background: url("../img/banner.png") no-repeat; }\nbody{color:red}\n'
+    )
+    # already minimal and referencing no converted file: the minifier is a no-op on these bytes
+    (site / "css" / "plain.css").write_text("body{color:red}")
+    (site / "img" / "banner.png").write_bytes(banner_png())
+    (site / "img" / "keep.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"></svg>')
+    manifest, report = tmp_path / "assets.json", tmp_path / "report.json"
+    out = tmp_path / "out"
+    run([site, "-o", out, "--webp", "--manifest", manifest, "--report", report])
+
+    assert json.loads(report.read_text())["transformations"]["webp"] == 1
+    data = json.loads(manifest.read_text())
+    by_original = {entry["original"]: entry for entry in data["assets"]}
+
+    # The input PNG is gone, replaced by a name it never had in the input tree.
+    assert "img/banner.png" not in by_original
+    converted = by_original["img/banner.webp"]
+    assert converted["hashed"] is False and converted["final"] == "img/banner.webp"
+    assert not (site / converted["final"]).exists()
+    shipped = (out / converted["final"]).read_bytes()
+    assert hashlib.sha256(shipped).hexdigest() == converted["sha256"]
+
+    # Yes: the shipped stylesheet legitimately differs from its input -- it is minified and the
+    # url() now names the converted file. The manifest's digest must describe those shipped bytes.
+    css = by_original["css/app.css"]
+    shipped_css = (out / css["final"]).read_bytes()
+    assert hashlib.sha256(shipped_css).hexdigest() == css["sha256"]
+    assert shipped_css != (site / "css" / "app.css").read_bytes()
+    assert b"img/banner.webp" in shipped_css and b"img/banner.png" not in shipped_css
+
+    # A stylesheet the minifier leaves alone still ships its input bytes exactly, and so does the
+    # SVG: the untouched-input claim survives for every asset the producer does not rewrite.
+    for name in ("css/plain.css", "img/keep.svg"):
+        entry = by_original[name]
+        written = (out / entry["final"]).read_bytes()
+        assert hashlib.sha256(written).hexdigest() == entry["sha256"], name
+        assert (site / name).read_bytes() == written, name
 
 
 def test_manifest_is_deterministic(site_dir, tmp_path):
