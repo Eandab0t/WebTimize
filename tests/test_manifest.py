@@ -1,8 +1,10 @@
 import base64
 import hashlib
 import json
+import posixpath
 import re
 from pathlib import PurePosixPath
+from urllib.parse import unquote
 
 import pytest
 from click.testing import CliRunner
@@ -293,6 +295,95 @@ def test_unhashed_manifest_omits_an_inlined_asset_and_verifies_what_ships(tmp_pa
     shipped_html = (out / "index.html").read_bytes()
     assert b"data:image/png;base64," in shipped_html and b"img/big.png" in shipped_html
     assert b"https://example.com/img/dot.png" in shipped_html
+
+
+def test_hashed_manifest_after_inlining_matches_the_rewritten_graph(tmp_path):
+    """`--inline-small --hash`: inlining drops a file before hashing rewrites the graph.
+
+    The GIF is named only from the stylesheet, so it becomes a data URI and its file is deleted
+    before `hash_names` runs, which is why no entry may name it under any name. The CSS itself and
+    the large PNG are then hashed and every reference to them rewritten; the PNG still named by an
+    absolute `og:image` URL cannot be hashed, so it ships untouched as the kept fallback.
+    """
+    site = tmp_path / "site"
+    (site / "css").mkdir(parents=True)
+    (site / "img").mkdir()
+    (site / "index.html").write_text(
+        '<link href="css/app.css" rel="stylesheet">\n'
+        '<meta property="og:image" content="https://example.com/img/dot.png">\n'
+        '<img src="img/dot.png" alt="dot">\n'
+        '<img src="img/big.png" alt="big">\n'
+    )
+    (site / "css" / "app.css").write_text(
+        '.dot { background: url("../img/tiny.gif") no-repeat; }\n'
+        '.big { background: url("../img/big.png") no-repeat; }\n'
+        'body{color:red}\n'
+    )
+    (site / "img" / "dot.png").write_bytes(png((2, 2)))
+    (site / "img" / "big.png").write_bytes(banner_png())
+    (site / "img" / "tiny.gif").write_bytes(TINY_GIF)
+    manifest, report = tmp_path / "assets.json", tmp_path / "report.json"
+    out = tmp_path / "out"
+    run([site, "-o", out, "--inline-small", "500", "--hash",
+         "--manifest", manifest, "--report", report])
+
+    data = json.loads(manifest.read_text())
+    by_original = {entry["original"]: entry for entry in data["assets"]}
+
+    # (a) the inlined-away file is gone, and no entry names it under its original or hashed name
+    assert not any("tiny.gif" in entry["original"] or "tiny.gif" in entry["final"]
+                   for entry in data["assets"])
+    assert "img/tiny.gif" not in by_original
+
+    # (b) every entry names a file that is actually in the shipped tree
+    for entry in data["assets"]:
+        assert (out / entry["final"]).is_file(), entry["final"]
+
+    # ...and the dropped file is not on disk either, so nothing was written under a stray name
+    images = sorted(p.name for p in (out / "img").iterdir())
+    assert len(images) == 2 and "tiny" not in " ".join(images), images
+    assert "dot.png" in images
+    assert any(name.startswith("big.") and name.endswith(".png") for name in images), images
+    transformations = json.loads(report.read_text())["transformations"]
+    assert transformations["inlined"] == 2
+    assert transformations["dropped"] == 1
+    assert transformations["hashed"] == 2 and transformations["hashed_skipped"] == 1
+    # (c) every digest is over the shipped bytes; the one entry that could not be hashed ships its
+    # input bytes exactly, and each hashed name carries the leading 8 characters of its own digest
+    for entry in data["assets"]:
+        shipped = (out / entry["final"]).read_bytes()
+        assert hashlib.sha256(shipped).hexdigest() == entry["sha256"], entry["final"]
+        if entry["hashed"]:
+            name_hash = re.search(r"\.([0-9a-f]+)\.[^.]+$", entry["final"])
+            assert name_hash is not None, entry["final"]
+            assert name_hash.group(1) == entry["sha256"][:8] == entry["final"].split(".")[-2]
+        else:
+            assert (site / entry["final"]).read_bytes() == shipped, entry["final"]
+    kept = by_original["img/dot.png"]
+    assert kept["hashed"] is False and kept["final"] == "img/dot.png"
+    assert "absolute URL" in kept["reason"]
+    assert by_original["css/app.css"]["hashed"] is True
+    assert by_original["img/big.png"]["hashed"] is True
+
+    # (d) every reference in the shipped stylesheet and page that is not a data URI or an external
+    # URL resolves to a file the build wrote - the rewritten names, never the pre-hash ones
+    css = (out / by_original["css/app.css"]["final"]).read_text()
+    html = (out / "index.html").read_text()
+    assert b"data:image/gif;base64," in css.encode("utf-8") and "tiny.gif" not in css
+    assert by_original["img/big.png"]["final"] in css and "img/big.png" not in css
+    assert by_original["img/big.png"]["final"] in html and "img/big.png" not in html
+    assert by_original["css/app.css"]["final"] in html and "css/app.css" not in html
+    pages = {PurePosixPath("index.html"): html, PurePosixPath(by_original["css/app.css"]["final"]): css}
+    checked = 0
+    for page, text in pages.items():
+        refs = re.findall(r"(?:src|href)=\"?([^\"\s>]+)", text) + re.findall(r'url\("?([^\")\s]+)', text)
+        for ref in refs:
+            if ref.startswith(("data:", "http:", "https:", "//")):
+                continue
+            target = posixpath.normpath(posixpath.join(str(page.parent), unquote(ref)))
+            assert (out / target).is_file(), f"{page}: {ref}"
+            checked += 1
+    assert checked == 3, f"expected the two hashed references plus the stylesheet link, saw {checked}"
 
 
 def test_manifest_is_deterministic(site_dir, tmp_path):
