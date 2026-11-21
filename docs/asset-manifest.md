@@ -48,13 +48,15 @@ HTML is not hashable — it is the entry point and is served `no-cache`.
 Entries count output files, not input files: one input asset yields zero, one or two of them.
 
 - **zero** — `inline_small` replaces an image's references with a `data:` URI and then deletes the
-  file when no other text still names it, so an inlined image has no entry; the source of a `--webp`
-  replacement also leaves the graph in `_rename` and comes back only if something still names it.
+  file when no other text still mentions its name, so an inlined image has no entry; the source of a
+  `--webp` replacement also leaves the graph in `_rename`, which keeps it only when some text still
+  contains the old filename. That test is a word-boundary text match over the shipped text files,
+  not a parsed reference, so a comment can keep a file that nothing loads.
 - **one** — a copied or hashed asset, and `--webp`, where the converted `img/hero.webp` name
   replaces the source `img/hero.png` name.
 - **two** — `--avif`, which adds `img/photo.avif` beside the kept `img/photo.png`; and the keep-both
-  case in `_rename`, where an unrewritable reference (an absolute `og:image` URL, say) keeps the old
-  file, so the renamed and unrenamed copies both ship.
+  case in `_rename`, where that text match keeps the old file, so the renamed and unrenamed copies
+  both ship.
 
 ## Converted assets (`--webp`, `--avif`)
 
@@ -112,8 +114,14 @@ validation checked every entry's `final` file and `sha256` against the actual ou
 ## Consuming it
 
 ```python
-mapping = {a["original"]: a["final"] for a in json.load(open("assets.json"))["assets"] if a["hashed"]}
-url_for = lambda original: "/" + mapping.get(original, original)
+assets = json.load(open("assets.json"))["assets"]
+# `final` is the published name and the only one a request can use. `original` is a lookup key for
+# a pre-hash spelling: a name that is not a key here never reached the output (inlined, or replaced
+# by `--webp`), so it has no URL to fall back to.
+published = {a["original"]: a["final"] for a in assets}
+
+def url_for(pre_hash_name):
+    return "/" + published[pre_hash_name]
 ```
 
 ## Limits
