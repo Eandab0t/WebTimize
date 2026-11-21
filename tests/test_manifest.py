@@ -241,6 +241,51 @@ def test_unhashed_manifest_keeps_the_avif_fallback_and_its_input_bytes(tmp_path)
     assert css != (site / "css" / "app.css").read_bytes()  # minified, hence scoped out below
 
 
+@pytest.mark.skipif(not features.check("avif"), reason="Pillow has no AVIF support")
+def test_avif_with_hash_publishes_both_same_stem_entries_and_rewrites_their_refs(tmp_path):
+    """`--avif --hash`: one input image becomes two hashed entries that share its stem.
+
+    `to_avif` keeps the PNG as the `<picture>` fallback and adds `img/pic.avif`; `hash_names` then
+    renames both leaves and rewrites the `src`/`srcset` pair it just wrote. The manifest must list
+    two entries whose digests are the bytes shipping under their hashed names, and those rewritten
+    references must resolve - a digest of the pre-hash bytes, or a reference left naming a renamed
+    file, publishes a 404 behind a manifest that looks internally consistent.
+    """
+    site = tmp_path / "site"
+    (site / "img").mkdir(parents=True)
+    (site / "index.html").write_text('<img src="img/pic.png" alt="p">\n')
+    (site / "img" / "pic.png").write_bytes(banner_png())
+    manifest = tmp_path / "assets.json"
+    out = tmp_path / "out"
+    run([site, "-o", out, "--avif", "--hash", "--manifest", manifest])
+
+    data = json.loads(manifest.read_text())
+    by_original = {entry["original"]: entry for entry in data["assets"]}
+    assert set(by_original) == {"img/pic.avif", "img/pic.png"}
+
+    fallback, alternate = by_original["img/pic.png"], by_original["img/pic.avif"]
+    assert fallback["type"] == "image/png" and alternate["type"] == "image/avif"
+    # one stem, two suffix-distinguished hashed names, both published
+    assert re.fullmatch(r"img/pic\.[0-9a-f]{8}\.png", fallback["final"]), fallback["final"]
+    assert re.fullmatch(r"img/pic\.[0-9a-f]{8}\.avif", alternate["final"]), alternate["final"]
+    assert fallback["hashed"] is True and alternate["hashed"] is True
+    for entry in data["assets"]:
+        shipped = (out / entry["final"]).read_bytes()
+        assert hashlib.sha256(shipped).hexdigest() == entry["sha256"], entry["final"]
+        # the name encodes that same digest, so neither entry can describe the other's bytes
+        assert entry["final"].split(".")[-2] == entry["sha256"][:8], entry["final"]
+    assert fallback["sha256"] != alternate["sha256"]
+    assert not (out / "img" / "pic.png").exists(), "the unhashed fallback name must not ship too"
+
+    # the <picture> pair names the hashed files, and every spelling it uses resolves in the output
+    html = (out / "index.html").read_text()
+    assert "<picture>" in html and "</picture>" in html
+    refs = re.findall(r'(?:src|srcset)="?([^"\s>]+)"?', html)
+    assert sorted(refs) == sorted([fallback["final"], alternate["final"]]), refs
+    for ref in refs:
+        assert (out / ref).is_file(), ref
+
+
 def test_unhashed_manifest_omits_an_inlined_asset_and_verifies_what_ships(tmp_path):
     """`--inline-small` without `--hash`: the file inlined away is dropped after the graph changes.
 
