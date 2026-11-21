@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import json
 import re
@@ -7,7 +8,10 @@ import pytest
 from click.testing import CliRunner
 from PIL import features
 
-from tests.conftest import banner_png
+from tests.conftest import banner_png, png
+
+# A real 2x2 GIF, well under any inline threshold used below.
+TINY_GIF = base64.b64decode("R0lGODlhAgACAIAAAAAAAP///yH5BAEAAAAALAAAAAACAAIAAAICRAEAOw==")
 from webtim import __version__
 from webtim.build import MANIFEST_SCHEMA, BuildError, build
 from webtim.cli import main
@@ -231,6 +235,64 @@ def test_unhashed_manifest_keeps_the_avif_fallback_and_its_input_bytes(tmp_path)
     css = (out / "css" / "app.css").read_bytes()
     assert b"img/banner.png" in css and b".avif" not in css
     assert css != (site / "css" / "app.css").read_bytes()  # minified, hence scoped out below
+
+
+def test_unhashed_manifest_omits_an_inlined_asset_and_verifies_what_ships(tmp_path):
+    """`--inline-small` without `--hash`: the file inlined away is dropped after the graph changes.
+
+    Two images qualify for inlining. One is named only from the stylesheet, so it is replaced with
+    a data URI and its file disappears. The other is still named by an absolute `og:image` URL,
+    which cannot be rewritten, so `still_used` keeps its file as the fallback. The manifest is
+    emitted from the rewritten site, so it must describe what ships and nothing that does not.
+    """
+    site = tmp_path / "site"
+    (site / "css").mkdir(parents=True)
+    (site / "img").mkdir()
+    (site / "index.html").write_text(
+        '<link href="css/app.css" rel="stylesheet">\n'
+        '<meta property="og:image" content="https://example.com/img/dot.png">\n'
+        '<img src="img/dot.png" alt="dot">\n'
+        '<img src="img/big.png" alt="big">\n'
+    )
+    (site / "css" / "app.css").write_text(
+        '.dot { background: url("../img/tiny.gif") no-repeat; }\nbody{color:red}\n'
+    )
+    (site / "img" / "dot.png").write_bytes(png((2, 2)))
+    (site / "img" / "big.png").write_bytes(banner_png())
+    (site / "img" / "tiny.gif").write_bytes(TINY_GIF)
+    manifest, report = tmp_path / "assets.json", tmp_path / "report.json"
+    out = tmp_path / "out"
+    run([site, "-o", out, "--inline-small", "500", "--manifest", manifest, "--report", report])
+
+    assert json.loads(report.read_text())["transformations"]["inlined"] == 2
+    data = json.loads(manifest.read_text())
+    by_original = {entry["original"]: entry for entry in data["assets"]}
+
+    # (a) the asset inlined away is neither shipped nor listed
+    assert "img/tiny.gif" not in by_original
+    assert not (out / "img" / "tiny.gif").exists()
+    assert set(by_original) == {"css/app.css", "img/big.png", "img/dot.png"}
+
+    # (b) every listed entry names a file that is actually in the output
+    for entry in data["assets"]:
+        assert (out / entry["final"]).is_file(), entry["final"]
+
+    # (c) every remaining digest is over the shipped bytes, and the images the run did not rewrite
+    # still ship their input bytes exactly
+    for entry in data["assets"]:
+        shipped_file = out / entry["final"]
+        shipped = shipped_file.read_bytes()
+        assert hashlib.sha256(shipped).hexdigest() == entry["sha256"], entry["final"]
+        if shipped_file.suffix not in IN_PLACE_REWRITTEN:
+            assert (site / entry["final"]).read_bytes() == shipped, entry["final"]
+
+    # The stylesheet really carries the inlined bytes and no longer names the dropped file, while
+    # the kept original is still named where the rewrite could not reach it - which is why it ships.
+    shipped_css = (out / "css" / "app.css").read_bytes()
+    assert b"data:image/gif;base64," in shipped_css and b"tiny.gif" not in shipped_css
+    shipped_html = (out / "index.html").read_bytes()
+    assert b"data:image/png;base64," in shipped_html and b"img/big.png" in shipped_html
+    assert b"https://example.com/img/dot.png" in shipped_html
 
 
 def test_manifest_is_deterministic(site_dir, tmp_path):
