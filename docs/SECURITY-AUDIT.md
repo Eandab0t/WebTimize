@@ -176,8 +176,9 @@ python -m pytest -q
 139 passed, 3 warnings in 13.11s
 ```
 
-The six security regressions above still pass. The current suite is 139 tests
-(`python -m pytest -q`: 139 passed, 3 warnings).
+The six security regressions above still pass. The suite was 139 tests at this audit
+(`python -m pytest -q`: 139 passed, 3 warnings); the current total is recorded with its date
+in `SOURCES.md`.
 The warnings are the expected `cgi` deprecation and Pillow's oversized-fixture warning.
 
 ## Remaining risk

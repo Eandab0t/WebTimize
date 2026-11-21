@@ -30,8 +30,9 @@ profile preservation; its tests are included in the 139 count, but the browser f
 contain an oriented image. An animated-PNG regression is also included; the browser fixture's
 animation is a GIF, which the transforms already leave alone. No remote changes were made.
 
-The later terminal-identity change added two CLI presentation tests; the current suite is **141
-tests**. The browser measurements above remain the 139-test run they were captured against.
+The later terminal-identity change added two CLI presentation tests, taking the suite to **141
+tests** at that point. The browser measurements above remain the 139-test run they were captured
+against.
 
 ## Environment
 

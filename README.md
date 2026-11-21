@@ -185,12 +185,12 @@ using it on a new site.
 
 ## Tests and browser validation
 
-`pytest` (needs Pillow; node is used for JS round-trip tests when present). Current baseline:
-**139 tests passing** (Python 3.12.10, Windows), including browser-found regressions for runtime
-filename prefixes and `defer`/`async` filenames, plus EXIF-orientation, ICC-profile and animated-PNG
-image tests. A real headed Chrome audit loaded 48 pages across
-eight builds and six routes with zero exceptions, failed requests or broken images; see
-[docs/BROWSER-VALIDATION.md](docs/BROWSER-VALIDATION.md) and the curated evidence in
+`python -m pytest -q` (needs Pillow; node is used for JS round-trip tests when present) must report
+zero failures. Latest recorded run (2026-11-20): **144 passed** (Python 3.12.10, Windows). Coverage
+includes browser-found regressions for runtime filename prefixes and `defer`/`async` filenames,
+plus EXIF-orientation, ICC-profile and animated-PNG image tests. A real headed Chrome audit loaded
+48 pages across eight builds and six routes with zero exceptions, failed requests or broken
+images; see [docs/BROWSER-VALIDATION.md](docs/BROWSER-VALIDATION.md) and the curated evidence in
 [evidence/](evidence/).
 
 The nginx output was checked against a real nginx 1.24 before the 2026-11-06 security-audit quoting

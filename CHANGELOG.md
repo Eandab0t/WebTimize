@@ -16,7 +16,7 @@
 - **Licensing**: MIT `LICENSE`, PEP 639 metadata and an explicit `license-files` entry. The
   wheel and sdist include the license.
 - CLI identity regression coverage: compact/ASCII help mark and no banner in redirected build
-  output. The suite is now **139 tests**.
+  output. The suite was **139 tests** when this coverage landed.
 
 ### Fixed
 
@@ -45,9 +45,15 @@
 
 ### Validated
 
+- `tests/test_manifest.py` drives the real export path and pins the schema its consumer reads: the
+  exact top-level and per-asset key sets, `schema_version`, `hash_algorithm`, `hash_length`, value
+  types, and the plain-relative-path, 64-char lowercase digest and MIME-type invariants. Adding or
+  removing a key fails it, so a producer change cannot silently invalidate the manifest fixture
+  frozen on the Inspector side.
 - Headed Chrome 157.0.8103.39 loaded all six fixture routes for eight build variants (48 page loads)
-  with zero exceptions, failed requests or broken images. The browser validation ran on 139 tests;
-  the current suite has **139 tests** after removing obsolete cgi-compatibility coverage.
+  with zero exceptions, failed requests or broken images. The browser validation ran on 139 tests,
+  and the suite stood at **139 tests** after removing obsolete cgi-compatibility coverage; the
+  current total is recorded with its date in `SOURCES.md`.
 - Manifests and reports were checked against real output bytes; repeated full-option builds produced
   an identical tree and byte-identical manifest.
 - See `docs/BROWSER-VALIDATION.md` and `evidence/` for the fixture, measurements, screenshots
