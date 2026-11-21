@@ -383,11 +383,32 @@ def test_hashed_manifest_after_inlining_matches_the_rewritten_graph(tmp_path):
     assert checked == 3, f"expected the two hashed references plus the stylesheet link, saw {checked}"
 
 
+def _tree(root):
+    """Every file of a build tree as {posix relative path: bytes}."""
+    return {p.relative_to(root).as_posix(): p.read_bytes()
+            for p in sorted(root.rglob("*")) if p.is_file()}
+
+
 def test_manifest_is_deterministic(site_dir, tmp_path):
     first, second = tmp_path / "a.json", tmp_path / "b.json"
-    run([site_dir, "-o", tmp_path / "out1", "--hash", "--manifest", first])
-    run([site_dir, "-o", tmp_path / "out2", "--hash", "--manifest", second])
+    out1, out2 = tmp_path / "out1", tmp_path / "out2"
+    run([site_dir, "-o", out1, "--hash", "--manifest", first])
+    run([site_dir, "-o", out2, "--hash", "--manifest", second])
     assert first.read_bytes() == second.read_bytes()
+
+    # Two identical builds must also ship identical bytes everywhere else, the precompressed
+    # sidecars included: a wall-clock gzip mtime or a drifting brotli call would show up here.
+    tree1, tree2 = _tree(out1), _tree(out2)
+    for suffix in (".gz", ".br"):
+        emitted = [name for name in tree1 if name.endswith(suffix)]
+        # Non-vacuity: the comparison below is worthless unless both sidecar kinds were written.
+        assert emitted, f"no {suffix} sidecars were built: {sorted(tree1)}"
+        if suffix == ".gz":
+            # The gzip header is 1f 8b 08, then a 4-byte mtime that must stay pinned to zero. Two
+            # runs inside one second would compare equal even with the pin removed, so read it.
+            assert {tree1[name][4:8] for name in emitted} == {b"\x00\x00\x00\x00"}, emitted
+    assert tree1.keys() == tree2.keys()
+    assert sorted(name for name in tree1 if tree1[name] != tree2[name]) == []
 
 
 def test_manifest_entries_are_sorted_by_original_path(site_dir, tmp_path):
