@@ -76,9 +76,10 @@ No nginx or Caddy binary is installed here; no Python 3.13 interpreter is availa
   image-orientation and identity-negotiation coverage raised the total to 138; the later
   animated-PNG regression raised that checkpoint total to 139.
 - CLI terminal-identity coverage later added two more tests, and obsolete cgi-compatibility tests
-  were later removed after the htmlmin2 migration. The latest recorded run (2026-11-20) is
-  **144 tests, all passing** (`python -m pytest -q`: 144 passed, 2 warnings, exit 0). 39 and 49
-  describe earlier commits, not the current suite.
+  were later removed after the htmlmin2 migration. The 2026-11-20 run recorded **144 tests, all
+  passing**. The latest verified run (2026-12-01) is **154 tests, all passing** (`python -m
+  pytest -q`: 154 passed, 2 warnings, exit 0). 39 and 49 describe earlier commits, not the
+  current suite.
 
 ### Bugs reproduced, then fixed (each has a regression test)
 
