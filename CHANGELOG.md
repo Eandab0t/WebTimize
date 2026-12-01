@@ -10,7 +10,7 @@
   regression test covers the guard (skipped only where named pipes are unavailable).
 - **Local-server symlink escape**: `webtim-serve` now returns 404 when a requested symlink resolves
   outside the served directory, instead of exposing the target through the stdlib handler. The
-  regression creates an outside link and confirms the target cannot be fetched.
+  regression covers both a requested outside link and a negotiated `.br` sidecar link.
 
 ### Changed
 

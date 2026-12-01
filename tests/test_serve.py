@@ -76,6 +76,22 @@ def test_server_refuses_a_symlink_that_leaves_the_served_directory(served, tmp_p
     assert error.value.code == 404
 
 
+def test_server_refuses_an_outside_compression_sidecar(served, tmp_path):
+    out, base = served
+    outside = tmp_path / "outside.br"
+    outside.write_bytes(b"do not serve me")
+    sidecar = out / "index.html.br"
+    sidecar.unlink()
+    try:
+        sidecar.symlink_to(outside)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks are not available to this user")
+
+    _, headers, body = get(f"{base}/index.html", "br")
+    assert "Content-Encoding" not in headers
+    assert body == (out / "index.html").read_bytes()
+
+
 def test_hashed_regex_matches_only_fingerprinted_names():
     import re
     assert re.search(HASHED_RE, "/js/app.0123abcd.js")

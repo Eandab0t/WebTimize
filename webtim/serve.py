@@ -83,6 +83,14 @@ class Handler(SimpleHTTPRequestHandler):
         ".otf": "font/otf",
     }
 
+    def _inside_directory(self, path) -> bool:
+        root = Path(self.directory).resolve()
+        try:
+            Path(path).resolve(strict=False).relative_to(root)
+        except (OSError, ValueError):
+            return False
+        return True
+
     def translate_path(self, path):
         """Resolve the stdlib path, refusing links that leave the served directory.
 
@@ -93,9 +101,7 @@ class Handler(SimpleHTTPRequestHandler):
         """
         candidate = Path(super().translate_path(path))
         root = Path(self.directory).resolve()
-        try:
-            candidate.resolve(strict=False).relative_to(root)
-        except (OSError, ValueError):
+        if not self._inside_directory(candidate):
             return str(root / ".webtim-refused-path")
         return str(candidate)
 
@@ -107,6 +113,7 @@ class Handler(SimpleHTTPRequestHandler):
         available = {
             enc for enc, ext in SIDECARS
             if os.path.isfile(path) and os.path.isfile(path + ext)
+            and self._inside_directory(path + ext)
         }
         encoding = choose_encoding(accepts, available)
         if encoding is not None:
