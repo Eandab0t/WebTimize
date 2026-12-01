@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Fixed
+
+- **Non-regular build inputs**: source collection now skips and warns for FIFO/device-style
+  directory entries instead of opening them as bytes, which could block a build waiting for a
+  writer. Regular files and safe in-tree symlinks retain their existing behavior. A POSIX FIFO
+  regression test covers the guard (skipped only where named pipes are unavailable).
+
 ### Changed
 
 - **Terminal identity**: `webtim` and `webtim-serve` now show a compact three-line ASCII mark in

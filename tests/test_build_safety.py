@@ -233,3 +233,19 @@ def test_broken_symlink_is_reported_and_skipped(tmp_path):
     assert report["status"] == "ok"
     assert not (tmp_path / "out" / "broken.txt").exists()
     assert any("broken symlink" in message for message in warnings)
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="named pipes are not available on this platform")
+def test_named_pipe_is_reported_and_skipped(tmp_path):
+    site = tmp_path / "site"
+    site.mkdir()
+    (site / "index.html").write_text("<html>x</html>")
+    pipe = site / "build-input.fifo"
+    os.mkfifo(pipe)
+    warnings = []
+
+    report = build(site, tmp_path / "out", warn=warnings.append)
+
+    assert report["status"] == "ok"
+    assert not (tmp_path / "out" / pipe.name).exists()
+    assert any("non-regular file" in message for message in warnings)

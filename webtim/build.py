@@ -33,7 +33,7 @@ class BuildError(RuntimeError):
 
 
 def collect(input_path: Path, exclude: Path | None = None, refused: list | None = None) -> dict:
-    """Read the input into {relative PurePosixPath: bytes}, skipping hidden dirs and `exclude`.
+    """Read regular input files into {relative PurePosixPath: bytes}.
 
     A symlink that resolves outside the input directory (or is broken) is not followed: a build
     must not ship files from outside the tree the user pointed it at. Such entries are appended to
@@ -73,6 +73,10 @@ def collect(input_path: Path, exclude: Path | None = None, refused: list | None 
         for name in sorted(names):
             path = Path(root) / name
             if not allow(path):
+                continue
+            if not path.is_file():
+                if refused is not None:
+                    refused.append((str(path), "non-regular file, skipped"))
                 continue
             files[PurePosixPath(path.relative_to(input_path).as_posix())] = path.read_bytes()
     return files
