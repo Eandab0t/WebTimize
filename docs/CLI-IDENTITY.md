@@ -49,15 +49,20 @@ versioned in `evidence/`.
 
 ## Verification
 
+The first two commands work from a clone. The remaining commands reproduce the original capture
+only in the local worktree that contains the ignored fixture and pre-change CLI script.
+
 ```bash
 py -3.12 -m pytest -q
 py -3.12 -m webtim --help
+# Historical local-only capture commands; __development/ is not shipped.
 py -3.12 -m webtim __development/experiments/cli-identity/site -o __development/experiments/cli-identity/out \
   --hash --report __development/experiments/cli-identity/report.json \
   --manifest __development/experiments/cli-identity/manifest.json
 PYTHONPATH=. py -3.12 -c "import runpy; from click.testing import CliRunner; ns=runpy.run_path('__development/experiments/cli-identity/before-cli.py'); print(CliRunner().invoke(ns['main'], ['--help'], prog_name='webtim').output)"
 ```
 
-The full suite passed **141 tests** under Python 3.12.10 with Pillow 12.2.0. The default `python`
-interpreter on this machine is 3.11.9 and lacks Pillow; using it is an environment error, not a
-project dependency change. No global Python installation was modified.
+The recorded 2026-11-07 suite passed **141 tests** under Python 3.12.10 with Pillow 12.2.0. The
+current verified baseline is **154 passed**. The default `python` interpreter on the original
+machine was 3.11.9 and lacked Pillow; using it was an environment error, not a project dependency
+change. No global Python installation was modified.

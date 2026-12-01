@@ -457,7 +457,11 @@ AVIF keeps the original fallback, so the output directory grew 0.9% here, while 
 Chrome fetched about 4.9% fewer encoded body bytes. Use it only if the fallback policy, browser
 support and `<picture>` markup are acceptable. `--avif` and `--webp` cannot be combined.
 
-## Reproduce
+## Historical reproduction (requires the local-only harness)
+
+These commands were used for the recorded run. The referenced `__development/experiments/`
+harness is intentionally not shipped in a clone; use the curated `evidence/` files to inspect the
+result, or recreate an equivalent fixture and browser harness for a new validation run.
 
 ```bash
 python __development/experiments/make_fixture.py
