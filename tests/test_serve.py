@@ -47,6 +47,20 @@ def test_cache_headers_hashed_vs_html(served):
     assert get(base + "/index.html")[1]["Cache-Control"] == "no-cache"
 
 
+@pytest.mark.parametrize(("suffix", "content_type"), [
+    (".woff", "font/woff"),
+    (".woff2", "font/woff2"),
+    (".ttf", "font/ttf"),
+    (".otf", "font/otf"),
+])
+def test_serves_manifest_font_types(served, suffix, content_type):
+    out, base = served
+    name = f"font{suffix}"
+    (out / name).write_bytes(b"font")
+    headers = get(f"{base}/{name}")[1]
+    assert next(value for key, value in headers.items() if key.lower() == "content-type") == content_type
+
+
 def test_hashed_regex_matches_only_fingerprinted_names():
     import re
     assert re.search(HASHED_RE, "/js/app.0123abcd.js")

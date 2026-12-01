@@ -20,6 +20,9 @@
 
 ### Fixed
 
+- **Local font MIME types**: `webtim-serve` now explicitly serves WOFF, WOFF2, TTF and OTF with
+  the same MIME types exported in the asset manifest. Windows' standard MIME registry omits these
+  extensions, which previously made Inspector reject otherwise correct local exports.
 - **Python 3.13 installation**: replaced the obsolete `htmlmin` distribution, whose source build
   imports the removed `cgi` module before WebTimize can install its runtime shim, with the
   compatible `htmlmin2` distribution. Python 3.13 CI now exercises the real install path.
