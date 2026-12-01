@@ -8,6 +8,9 @@
   directory entries instead of opening them as bytes, which could block a build waiting for a
   writer. Regular files and safe in-tree symlinks retain their existing behavior. A POSIX FIFO
   regression test covers the guard (skipped only where named pipes are unavailable).
+- **Local-server symlink escape**: `webtim-serve` now returns 404 when a requested symlink resolves
+  outside the served directory, instead of exposing the target through the stdlib handler. The
+  regression creates an outside link and confirms the target cannot be fetched.
 
 ### Changed
 

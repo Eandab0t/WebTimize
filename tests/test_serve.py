@@ -1,5 +1,6 @@
 import gzip
 import threading
+import urllib.error
 import urllib.request
 from functools import partial
 from http.server import ThreadingHTTPServer
@@ -59,6 +60,20 @@ def test_serves_manifest_font_types(served, suffix, content_type):
     (out / name).write_bytes(b"font")
     headers = get(f"{base}/{name}")[1]
     assert next(value for key, value in headers.items() if key.lower() == "content-type") == content_type
+
+
+def test_server_refuses_a_symlink_that_leaves_the_served_directory(served, tmp_path):
+    out, base = served
+    outside = tmp_path / "outside.txt"
+    outside.write_text("do not serve me")
+    try:
+        (out / "outside-link.txt").symlink_to(outside)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks are not available to this user")
+
+    with pytest.raises(urllib.error.HTTPError) as error:
+        get(f"{base}/outside-link.txt")
+    assert error.value.code == 404
 
 
 def test_hashed_regex_matches_only_fingerprinted_names():

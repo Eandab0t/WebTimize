@@ -142,9 +142,10 @@ platform-specific; it was not added speculatively.
 
 ## C-6 / C-7 — server and memory limits
 
-`webtim-serve` is a stdlib static server bound to `127.0.0.1` by default. It follows
-symlinks in the directory it is given, like `SimpleHTTPRequestHandler`; serve only a
-trusted build output. Non-image inputs are still loaded whole into memory. A site with
+`webtim-serve` is a stdlib static server bound to `127.0.0.1` by default. It resolves each
+requested path and returns 404 for a symlink that leaves the served directory; a concurrent
+link swap remains the same class of local filesystem race described above. Serve only a trusted
+build output. Non-image inputs are still loaded whole into memory. A site with
 multi-gigabyte assets can exhaust memory; no cap was added because the tool has no
 knowledge of a safe per-site limit. Document and monitor rather than silently truncate.
 

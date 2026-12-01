@@ -8,6 +8,7 @@ import os
 import re
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 import click
 
@@ -81,6 +82,22 @@ class Handler(SimpleHTTPRequestHandler):
         ".ttf": "font/ttf",
         ".otf": "font/otf",
     }
+
+    def translate_path(self, path):
+        """Resolve the stdlib path, refusing links that leave the served directory.
+
+        `SimpleHTTPRequestHandler` normally follows a symlink inside its directory to any readable
+        file on disk. Build output contains regular files, but `webtim-serve` also accepts a
+        user-supplied directory, so keep a static outside link from becoming a local-file endpoint.
+        A missing path is returned for a refusal so the inherited 404 behavior remains unchanged.
+        """
+        candidate = Path(super().translate_path(path))
+        root = Path(self.directory).resolve()
+        try:
+            candidate.resolve(strict=False).relative_to(root)
+        except (OSError, ValueError):
+            return str(root / ".webtim-refused-path")
+        return str(candidate)
 
     def send_head(self):
         path = self.translate_path(self.path)
