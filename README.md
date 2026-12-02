@@ -240,8 +240,9 @@ the machine-readable outputs.
 The repository contains a release-triggered publishing workflow using PyPI Trusted Publishing.
 Before the first release, configure a PyPI trusted publisher for this repository and the `pypi`
 GitHub environment. Then create and publish a GitHub Release whose tag matches the package version.
-The workflow builds and validates the distribution before publishing it; no long-lived PyPI API
-token is stored in GitHub.
+The workflow reruns the test suite, builds and validates the distribution, and installs the exact
+wheel into a clean environment before publishing it; no long-lived PyPI API token is stored in
+GitHub.
 
 ## License
 
