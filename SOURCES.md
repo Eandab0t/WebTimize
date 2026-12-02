@@ -111,7 +111,7 @@ the AVIF copy and only non-AVIF browsers fetch the original.
   the GitHub Actions matrix after the htmlmin2 migration.
 - **nginx / Caddy**: no binaries available. The nginx 1.24 result above is historical; the Caddy
 snippet and real Brotli serving remain unverified.
-- **GitHub Actions**: workflow added (`.github/workflows/ci.yml`, Python 3.10-3.13 on Linux and
+- **GitHub Actions**: workflow added (`.github/workflows/ci.yml`, Python 3.11-3.13 on Linux and
 Windows) but never executed here.
 
 ### Decisions

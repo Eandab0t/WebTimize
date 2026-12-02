@@ -14,6 +14,8 @@
 
 ### Changed
 
+- **Supported Python floor:** raised `requires-python` to 3.11 because the patched Pillow 13
+  release requires Python 3.11 or newer; CI now covers Python 3.11–3.13.
 - **Terminal identity**: `webtim` and `webtim-serve` now show a compact three-line ASCII mark in
   `--help` and once at the start of an interactive run. The mark is not printed in redirected
   output, `--version`, reports or manifests. The build summary wraps only non-zero transformation

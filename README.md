@@ -197,8 +197,8 @@ The nginx output was checked against a real nginx 1.24 before the 2026-11-06 sec
 change; re-run `nginx -t` and the Caddy validator before deploying the current snippet. Brotli
 serving and the Caddy snippet have **not** been run against real servers in this environment, and no
 nginx/Caddy binary is installed here. CI (`.github/workflows/ci.yml`) runs the suite on Python
-3.10–3.13 on Linux and Windows; those runs have not been executed locally. Python 3.13 is not
-installed here, and Python 3.11 is present without the test dependencies.
+3.11–3.13 on Linux and Windows; those runs have not been executed locally. Python 3.13 is not
+installed here.
 
 ## Layout
 
