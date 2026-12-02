@@ -120,7 +120,7 @@ notices still need to be preserved when dependencies are redistributed.
 ## C-4 — dependency maintenance
 
 - Direct runtime dependencies: `click>=8.0`, `htmlmin2>=0.1.13`, `rjsmin>=1.2`,
-  `cssmin>=0.2`, `brotli>=1.0`; optional `Pillow>=10`.
+  `cssmin>=0.2`, `brotli>=1.0`; optional `Pillow>=13.0.0`.
 - No lockfile or hashes; a fresh install can pick arbitrary future versions within the
   ranges. Reproducible builds are not guaranteed.
 - `cssmin` 0.2.0 is old. HTML minification uses the maintained `htmlmin2` distribution, which

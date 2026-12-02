@@ -19,8 +19,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-images = ["Pillow>=10"]   # needed for --webp / --avif
-test = ["pytest", "Pillow>=10"]
+images = ["Pillow>=13.0.0"]   # needed for --webp / --avif
+test = ["pytest", "Pillow>=13.0.0"]
 
 [project.scripts]
 webtim = "webtim.cli:main"
