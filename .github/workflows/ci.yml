@@ -43,3 +43,11 @@ jobs:
           python -m build
       - name: Validate distribution metadata
         run: python -m twine check dist/*
+      - name: Install and smoke-test wheel
+        run: |
+          python -m venv .package-smoke
+          . .package-smoke/bin/activate
+          python -m pip install --upgrade pip
+          python -m pip install dist/*.whl
+          webtim --version
+          webtim-serve --help
