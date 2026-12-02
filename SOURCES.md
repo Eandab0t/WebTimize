@@ -1,15 +1,22 @@
 # Sources, tools and decisions
 
 Everything used to build and verify this, and what each source was used for.
-Retrieved 2026-10-28. Web sources informed design choices; behaviour claims about the code itself
-were verified by running it (see "Verified here").
+Retrieved 2026-10-28. The original research snapshot below is historical; web sources informed
+design choices, while behaviour claims about the code itself were verified by running it (see
+"Verified here").
 
 ## Process
 - **ponytail** (plugin skill): scope rule used throughout: smallest complete change, every transform opt-in, a test or self-check for each non-trivial piece, and a `shortcut: <limit>, <when to upgrade>` comment wherever a known limit remains (grep `shortcut:`).
 
-## Software used (versions as installed in the build sandbox)
+## Original research snapshot (historical)
 Python 3.12.3, click 8.3.1, htmlmin 0.1.12, cssmin 0.2.0, **rjsmin 1.3.0**, brotli 1.2.1, Pillow 12.1.1, pytest 9.2.0, Node v22.22.2 (JS round-trip tests), nginx 1.24.0 (config verification).
 `jsmin` was removed, see below.
+
+## Current verified environment
+
+The latest local Compressor verification used Python 3.11.9 with click 8.5.1, htmlmin2 0.1.13,
+cssmin 0.2.0, rjsmin 1.3.0, brotli 1.2.1, Pillow 13.0.0 and pytest 9.2.0. It recorded
+156 passed, 1 platform-specific skip and 2 expected Pillow warnings on 2026-12-01.
 
 ## What was wrong and what changed (found by reading and running the original code)
 | Problem in 0.1.0 | Evidence | Fix |
