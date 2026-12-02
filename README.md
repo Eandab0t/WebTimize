@@ -249,3 +249,5 @@ GitHub.
 
 WebTimize Compressor is released under the MIT License. See [LICENSE](LICENSE).
 Third-party dependencies retain their own licenses.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for test, evidence-handling and release rules.
