@@ -8,14 +8,14 @@ import os
 import re
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import click
 
 from webtim import __version__
 from webtim.branding import BrandedCommand, show_banner
 from webtim.serve_config import LONG
-from webtim.transforms import HASHED_RE
+from webtim.transforms import HASHED_RE, asset_type
 
 SIDECARS = (("br", ".br"), ("gzip", ".gz"))
 
@@ -82,6 +82,16 @@ class Handler(SimpleHTTPRequestHandler):
         ".ttf": "font/ttf",
         ".otf": "font/otf",
     }
+
+    def guess_type(self, path):
+        """Answer with the manifest's type so the served asset and its entry cannot disagree.
+
+        Windows' stdlib mimetypes has no `.webp`, so a converted image was served as
+        `application/octet-stream` while the manifest promised `image/webp`, and Inspector's verify
+        called the correctly deployed file a type mismatch. `asset_type` is the manifest's own table,
+        so this also keeps the font entries above from drifting from it.
+        """
+        return asset_type(PurePosixPath(path))
 
     def _inside_directory(self, path) -> bool:
         root = Path(self.directory).resolve()

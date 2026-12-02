@@ -62,6 +62,25 @@ def test_serves_manifest_font_types(served, suffix, content_type):
     assert next(value for key, value in headers.items() if key.lower() == "content-type") == content_type
 
 
+@pytest.mark.parametrize(("suffix", "content_type"), [
+    (".webp", "image/webp"),
+    (".avif", "image/avif"),
+])
+def test_serves_manifest_image_types(served, suffix, content_type):
+    """Serve a converted image with the manifest's type, not the platform's guess.
+
+    Windows' stdlib mimetypes has no `.webp`, so the server answered a converted asset as
+    `application/octet-stream` while the manifest promised `image/webp`, and Inspector's verify
+    reported a MIME mismatch for a correctly deployed file.
+    """
+    out, base = served
+    name = f"image{suffix}"
+    (out / name).write_bytes(b"image")
+    status, headers, body = get(f"{base}/{name}")
+    assert status == 200 and body == b"image"
+    assert next(value for key, value in headers.items() if key.lower() == "content-type") == content_type
+
+
 def test_server_refuses_a_symlink_that_leaves_the_served_directory(served, tmp_path):
     out, base = served
     outside = tmp_path / "outside.txt"
