@@ -4,6 +4,11 @@
 
 ### Fixed
 
+- **Incomplete `--hash` manifest**: a hashable file the hash pass never examined, such as a
+  non-UTF-8 stylesheet or script copied unchanged, was absent from the manifest even though it
+  ships. Inspector's `verify` checks only listed entries, so that asset was never verified. The
+  manifest now publishes it as unhashed with a `not renamed: skipped by the hash pass` reason and
+  its shipped-bytes digest, matching what the no-hash branch already reported.
 - **Non-regular build inputs**: source collection now skips and warns for FIFO/device-style
   directory entries instead of opening them as bytes, which could block a build waiting for a
   writer. Regular files and safe in-tree symlinks retain their existing behavior. A POSIX FIFO

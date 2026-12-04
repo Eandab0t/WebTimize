@@ -16,7 +16,7 @@ Python 3.12.3, click 8.3.1, htmlmin 0.1.12, cssmin 0.2.0, **rjsmin 1.3.0**, brot
 
 The latest local Compressor verification used Python 3.11.9 with click 8.5.1, htmlmin2 0.1.13,
 cssmin 0.2.0, rjsmin 1.3.0, brotli 1.2.1, Pillow 13.0.0 and pytest 9.2.0. It recorded
-156 passed, 1 platform-specific skip and 2 expected Pillow warnings on 2026-12-01.
+159 passed, 1 platform-specific skip and 2 expected Pillow warnings on 2026-12-02.
 
 ## What was wrong and what changed (found by reading and running the original code)
 | Problem in 0.1.0 | Evidence | Fix |
@@ -84,8 +84,8 @@ No nginx or Caddy binary is installed here; no Python 3.13 interpreter is availa
   animated-PNG regression raised that checkpoint total to 139.
 - CLI terminal-identity coverage later added two more tests, and obsolete cgi-compatibility tests
   were later removed after the htmlmin2 migration. The 2026-11-20 run recorded **144 tests, all
-  passing**. The latest verified run (2026-12-01) is **156 passed, 1 skipped** (`python -m
-  pytest -q`: 156 passed, 1 platform-specific FIFO skip, 2 warnings, exit 0). 39 and 49 describe earlier commits, not the
+  passing**. The latest verified run (2026-12-02) is **159 passed, 1 skipped** (`python -m
+  pytest -q`: 159 passed, 1 platform-specific FIFO skip, 2 warnings, exit 0). 39 and 49 describe earlier commits, not the
   current suite.
 
 ### Bugs reproduced, then fixed (each has a regression test)

@@ -94,8 +94,12 @@ through the manifest (`original` → `final`) and never use `original` to locate
   renaming it would break the import.
 - `target name already exists, not renamed` — the computed name is already taken in the output.
 - `hashing not enabled` — the manifest was requested without `--hash`.
+- `not renamed: skipped by the hash pass` — a shipped hashable file the hash pass never examined,
+  such as non-UTF-8 CSS/JS that is copied unchanged (that case also warns `not UTF-8, copied
+  unchanged`). The entry still publishes the file's shipped path and digest, so a verifier checks
+  an asset the manifest used to omit.
 
-Each of these is also emitted as a build warning, so nothing is skipped silently.
+Each skip is reported as a build warning, so nothing is skipped silently.
 
 ## Determinism
 

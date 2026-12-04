@@ -63,6 +63,6 @@ PYTHONPATH=. py -3.12 -c "import runpy; from click.testing import CliRunner; ns=
 ```
 
 The recorded 2026-11-07 suite passed **141 tests** under Python 3.12.10 with Pillow 12.2.0. The
-current verified baseline is **156 passed, 1 skipped**. The default `python` interpreter on the original
+current verified baseline is **159 passed, 1 skipped**. The default `python` interpreter on the original
 machine was 3.11.9 and lacked Pillow; using it was an environment error, not a project dependency
 change. No global Python installation was modified.

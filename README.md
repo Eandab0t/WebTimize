@@ -186,7 +186,7 @@ using it on a new site.
 ## Tests and browser validation
 
 `python -m pytest -q` (needs Pillow; node is used for JS round-trip tests when present) must report
-zero failures. Latest verified run (2026-12-01): **156 passed, 1 skipped** (Python 3.11.9,
+zero failures. Latest verified run (2026-12-02): **159 passed, 1 skipped** (Python 3.11.9,
 Windows). Coverage
 includes browser-found regressions for runtime filename prefixes and `defer`/`async` filenames,
 plus EXIF-orientation, ICC-profile and animated-PNG image tests. A real headed Chrome audit loaded

@@ -355,6 +355,27 @@ def _diagnostics(site: dict, records: list[dict], files: dict, stats: dict) -> d
 def _manifest(site: dict, stats: dict, hash_names: bool, dry_run: bool) -> dict:
     """The asset manifest: one deterministic entry per hashable asset, in original-path order."""
     entries = list(stats.get("manifest") or [])
+    if hash_names:
+        # The hash pass only sees the files it can rewrite, so a shipped hashable file it never
+        # examined (a non-UTF-8 stylesheet or script is kept aside instead of being decoded) would
+        # otherwise be missing from a manifest that claims one entry per hashable output file.
+        # Inspector verifies only what the manifest lists, so the omission hid a real asset.
+        # `site` is keyed by the path that ships, and a hashed entry's `final` is that same shipped
+        # path, so the covered set is the entries' finals - not their pre-rename originals.
+        seen = {entry["final"] for entry in entries}
+        entries.extend(
+            {
+                "original": str(path),
+                "final": str(path),
+                "sha256": hashlib.sha256(data).hexdigest(),
+                "type": T.asset_type(path),
+                "hashed": False,
+                "reason": "not renamed: skipped by the hash pass",
+            }
+            for path, data in sorted(site.items())
+            if path.suffix.lower() in T.HASHABLE and str(path) not in seen
+        )
+        entries.sort(key=lambda entry: entry["original"])
     if not hash_names:
         entries = [
             {

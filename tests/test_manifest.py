@@ -476,6 +476,30 @@ def test_manifest_without_hashing_lists_every_asset_as_unhashed(tmp_path):
     assert all(entry["reason"] == "hashing not enabled" for entry in entries)
 
 
+def test_hashed_manifest_publishes_a_non_utf8_asset_it_could_not_rewrite(tmp_path):
+    """A shipped hashable file the hash pass kept aside must still appear, or verification skips it.
+
+    Non-UTF-8 CSS/JS is copied unchanged rather than decoded, so it never reaches the hash pass and
+    used to be absent from a `--hash` manifest. Inspector verifies exactly the entries it is given,
+    so the missing entry meant a shipped file was never checked.
+    """
+    site = tmp_path / "site"
+    (site / "js").mkdir(parents=True)
+    (site / "index.html").write_text('<script src="js/latin.js"></script>')
+    raw = "var s = 'caf\xe9';".encode("latin-1")
+    (site / "js" / "latin.js").write_bytes(raw)
+    manifest, out = tmp_path / "assets.json", tmp_path / "out"
+    run([site, "-o", out, "--hash", "--manifest", manifest])
+    entries = json.loads(manifest.read_text())["assets"]
+    assert [entry["original"] for entry in entries] == sorted(entry["original"] for entry in entries)
+    latin = {entry["original"]: entry for entry in entries}["js/latin.js"]
+    assert latin["final"] == "js/latin.js" and latin["hashed"] is False and latin["reason"]
+    assert latin["type"] == "text/javascript"
+    shipped = (out / "js" / "latin.js").read_bytes()
+    assert shipped == raw
+    assert latin["sha256"] == hashlib.sha256(shipped).hexdigest()
+
+
 def test_manifest_is_written_for_dry_run_but_no_output(site_dir, tmp_path):
     manifest, out = tmp_path / "assets.json", tmp_path / "out"
     run([site_dir, "-o", out, "--hash", "--dry-run", "--manifest", manifest])
