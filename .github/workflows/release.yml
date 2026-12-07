@@ -1,0 +1,90 @@
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: compressor-artifacts-${{ github.event.release.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  artifacts:
+    name: Build, attach and verify packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name }}
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Verify release tag matches package version
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          python - <<'PY'
+          import ast
+          import os
+          from pathlib import Path
+
+          tag = os.environ["RELEASE_TAG"].removeprefix("v")
+          tree = ast.parse(Path("webtim/__init__.py").read_text(encoding="utf-8"))
+          version = next(
+              node.value.value
+              for node in tree.body
+              if isinstance(node, ast.Assign)
+              and any(isinstance(target, ast.Name) and target.id == "__version__" for target in node.targets)
+              and isinstance(node.value, ast.Constant)
+              and isinstance(node.value.value, str)
+          )
+          if version != tag:
+              raise SystemExit(f"release tag {tag!r} does not match package version {version!r}")
+          PY
+
+      - name: Install and test
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[test]"
+          python -m pytest -q
+
+      - name: Build distribution
+        run: |
+          python -m pip install --upgrade build twine
+          python -m build
+          python -m twine check dist/*
+
+      - name: Write package checksums
+        run: (cd dist && sha256sum *.whl *.tar.gz > SHA256SUMS)
+
+      - name: Attach packages to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$RELEASE_TAG" dist/*.whl dist/*.tar.gz dist/SHA256SUMS --clobber
+
+      - name: Verify the release downloads and installs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          tag="${RELEASE_TAG#v}"
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          cd "$work"
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --dir . --clobber
+          ls -l
+          sha256sum -c SHA256SUMS
+          python -m venv smoke
+          . smoke/bin/activate
+          python -m pip install --quiet "webtim-${tag}-py3-none-any.whl"
+          installed=$(webtim --version)
+          test "$installed" = "webtim, version ${tag}"
+          echo "installed version: $installed"
