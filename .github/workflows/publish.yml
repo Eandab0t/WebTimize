@@ -15,6 +15,9 @@ concurrency:
 jobs:
   publish:
     name: Build and publish release
+    # PyPI publishing is opt-in: it needs a registered trusted publisher and a
+    # repository variable, so a GitHub Release cannot fail on an unconfigured index.
+    if: vars.PYPI_PUBLISHING == 'enabled'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: pypi

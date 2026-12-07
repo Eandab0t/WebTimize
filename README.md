@@ -23,13 +23,23 @@ webtim-serve ./dist                 # small deployments; production should use n
 
 `python -m webtim` does the same thing as `webtim`.
 
+## Install from a release
+
+Each release attaches a built wheel and an sdist, so you do not need a source checkout:
+
+```bash
+pip install ./webtim-1.0.0-py3-none-any.whl   # core: minify, sidecars, hashing, reports
+pip install Pillow                            # only for --webp / --avif
+webtim --version
+```
+
 ## Terminal identity
 
 `webtim --help` and an interactive run start with the same compact ASCII mark:
 
 ```text
   +--+     +--+
-  |  |     |  |  WEBTIMIZE COMPRESSOR 0.3.0
+  |  |     |  |  WEBTIMIZE COMPRESSOR 1.0.0
   +--+-----+--+  local-first build optimizer
 ```
 
@@ -145,7 +155,7 @@ every pipeline can consume:
 ```json
 {
   "schema_version": 1,
-  "tool": { "name": "webtim", "version": "0.3.0" },
+  "tool": { "name": "webtim", "version": "1.0.0" },
   "hash_algorithm": "sha256",
   "hash_length": 8,
   "dry_run": false,
