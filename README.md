@@ -33,6 +33,10 @@ pip install Pillow                            # only for --webp / --avif
 webtim --version
 ```
 
+PyPI publication is prepared but not enabled yet. Once the owner configures Trusted Publishing,
+the stable install command will be `pip install webtim`; until then, use the GitHub release
+artifact above. See [docs/RELEASING.md](docs/RELEASING.md) for the guarded publication path.
+
 ## Terminal identity
 
 `webtim --help` and an interactive run start with the same compact ASCII mark:
