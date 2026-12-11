@@ -11,6 +11,8 @@ import re
 from pathlib import PurePosixPath
 from urllib.parse import quote, unquote
 
+# Every extension test in this module folds case: Windows file systems ignore case, so a page
+# named INDEX.HTML is the same kind of file as index.html and must be rewritten like one.
 TEXT = {".html", ".css", ".js"}
 MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
         ".webp": "image/webp", ".avif": "image/avif", ".svg": "image/svg+xml"}
@@ -93,7 +95,7 @@ def rewrite_refs(site: Site, renames: dict) -> None:
     Both the raw and the percent-encoded spelling of a URL are rewritten, because a file with a
     space in its name can only be referenced as `my%20file.png` in HTML.
     """
-    for page in [p for p in site if p.suffix in TEXT]:
+    for page in [p for p in site if p.suffix.lower() in TEXT]:
         text = _text(site, page)
         for old, new in renames.items():
             # A browser resolves the attribute as a URL, so the new path is written as one: `#`,
@@ -116,7 +118,7 @@ def _rename(site: Site, moves: dict) -> None:
     for o, (n, b) in moves.items():
         site[n] = b
     rewrite_refs(site, {o: n for o, (n, _) in moves.items()})
-    corpus = "\n".join(_text(site, p) for p in site if p.suffix in TEXT)
+    corpus = "\n".join(_text(site, p) for p in site if p.suffix.lower() in TEXT)
     for o in moves:
         # word-boundary match: `myicon.png` must not keep `icon.png` alive
         if re.search(r"(?<![\w.-])" + re.escape(o.name) + r"(?![\w-])", corpus):
@@ -235,7 +237,7 @@ def to_avif(site: Site, skipped: dict | None = None, quality: int = 80) -> dict:
             taken.add(p.with_suffix(".avif"))  # two sources must not claim one target
 
     used = set()
-    for page in [p for p in site if p.suffix == ".html"]:
+    for page in [p for p in site if p.suffix.lower() == ".html"]:
         html = _text(site, page)
 
         def wrap(match, page=page):
@@ -292,9 +294,9 @@ def inline_small(site: Site, max_bytes: int, dropped: list | None = None) -> int
             return f"{m.group(1)}data:{mime};base64,{base64.b64encode(data).decode()}"
         return f
 
-    for page in [p for p in site if p.suffix in {".html", ".css"}]:
+    for page in [p for p in site if p.suffix.lower() in {".html", ".css"}]:
         site[page] = _REF.sub(sub(page), _text(site, page)).encode("utf-8")
-    still_used = "\n".join(_text(site, p) for p in site if p.suffix in TEXT)
+    still_used = "\n".join(_text(site, p) for p in site if p.suffix.lower() in TEXT)
     for t in inlined:
         if t.name not in still_used:
             del site[t]
@@ -327,7 +329,7 @@ def defer_scripts(site: Site) -> int:
     """Add `defer` to external classic scripts. Skips any page that also has inline code,
     because deferring an external script can break an inline script that uses its globals."""
     count = 0
-    for page in [p for p in site if p.suffix == ".html"]:
+    for page in [p for p in site if p.suffix.lower() == ".html"]:
         html = _text(site, page)
         tags = _SCRIPT.findall(html)
         if any(_is_inline_code(a, body) for a, body in tags):
@@ -363,7 +365,7 @@ def _runtime_prefixes(site: Site) -> dict:
     literal before the dynamic part keeps `img/runtime-` from marking every image in `img/`.
     """
     found = {}
-    for page in [p for p in site if p.suffix in TEXT]:
+    for page in [p for p in site if p.suffix.lower() in TEXT]:
         text = _text(site, page)
         refs = []
         for match in _RUNTIME_CONCAT.finditer(text):
@@ -384,7 +386,7 @@ def _runtime_prefixes(site: Site) -> dict:
 
 def unsafe_renames(site: Site) -> dict:
     """{path: reason} for assets a rename would break: an absolute URL or a runtime-built path names them."""
-    corpus = "\n".join(_text(site, p) for p in site if p.suffix in TEXT)
+    corpus = "\n".join(_text(site, p) for p in site if p.suffix.lower() in TEXT)
     runtime = _runtime_prefixes(site)
     unsafe = {}
     for p in [p for p in site if p.suffix.lower() in HASHABLE]:
@@ -438,7 +440,7 @@ def hash_names(site: Site, skipped: dict | None = None, manifest: list | None = 
 
     renames = rename([p for p in site if p.suffix.lower() in HASHABLE - {".css", ".js"}
                       and p not in blocked])
-    code = [p for p in site if p.suffix in {".css", ".js"}]
+    code = [p for p in site if p.suffix.lower() in {".css", ".js"}]
     others = {p: _text(site, p) for p in code}
     safe = []
     for p in code:
