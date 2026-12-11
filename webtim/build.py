@@ -23,6 +23,16 @@ from webtim.serve_config import caddy, nginx
 from webtim import transforms as T
 
 MINIFIERS = {".html": minify_html, ".css": minify_css, ".js": minify_js}
+
+
+def _suffix(path: PurePosixPath) -> str:
+    """The lower-case suffix of a site path.
+
+    Windows file systems ignore case, so `INDEX.HTML` must be treated exactly like `index.html`.
+    A case-sensitive check here left such a page unminified and invisible to the hash rewrite, which
+    shipped a page that still named the old asset names.
+    """
+    return path.suffix.lower()
 COMPRESSIBLE = {".html", ".css", ".js", ".svg", ".json", ".xml", ".txt"}
 SKIP_DIRS = {"node_modules"}
 MANIFEST_SCHEMA = 1
@@ -110,7 +120,7 @@ def optimize(
 
     site, undecodable = {}, {}
     for path, data in files.items():
-        if path.suffix in MINIFIERS:
+        if _suffix(path) in MINIFIERS:
             try:
                 data.decode("utf-8")
             except UnicodeDecodeError:
@@ -131,8 +141,8 @@ def optimize(
         bucket = "minified" if site[path] != before else "minified_unchanged"
         stats[bucket].append(str(path))
 
-    for path in [p for p in site if p.suffix in {".css", ".js"}]:
-        minify(path, MINIFIERS[path.suffix])
+    for path in [p for p in site if _suffix(p) in {".css", ".js"}]:
+        minify(path, MINIFIERS[_suffix(path)])
 
     if webp and avif:
         raise BuildError("--webp and --avif cannot be combined: choose one image format")
@@ -162,7 +172,7 @@ def optimize(
     if defer:
         stats["deferred"] = T.defer_scripts(site)
 
-    for path in [p for p in site if p.suffix == ".html"]:
+    for path in [p for p in site if _suffix(p) == ".html"]:
         minify(path, minify_html)
     return {**site, **undecodable}
 
@@ -172,7 +182,7 @@ def _measure(site: dict) -> tuple[list[dict], dict]:
     records, payloads = [], {}
     for path, data in sorted(site.items()):
         gzip_bytes, brotli_bytes = b"", b""
-        if path.suffix in COMPRESSIBLE:
+        if _suffix(path) in COMPRESSIBLE:
             gzip_bytes, brotli_bytes = compress(data)
         if len(gzip_bytes) >= len(data):
             gzip_bytes = b""
@@ -489,7 +499,7 @@ def build(
         files = collect(source, exclude=output, refused=refused)
         for path, reason in refused:
             record_warning(f"{path}: {reason}")
-        if not any(path.suffix in MINIFIERS for path in files):
+        if not any(_suffix(path) in MINIFIERS for path in files):
             report["status"] = "no_web_files"
             write_report()
             report["duration_ms"] = round((time.perf_counter() - started) * 1000)
