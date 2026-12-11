@@ -160,7 +160,7 @@ def optimize(
         for reason in skipped_hash.values():
             warn(reason)
     if defer:
-        stats["deferred"] = T.defer_scripts(site)
+        stats["deferred"] = T.defer_scripts(site, warn=warn)
 
     for path in [p for p in site if p.suffix == ".html"]:
         minify(path, minify_html)
