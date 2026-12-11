@@ -323,14 +323,19 @@ def _has_module_type(attrs: str) -> bool:
     return bool(re.search(r"(?:^|\s)type\s*=\s*[\"']?module[\"']?(?=\s|$)", attrs, re.I))
 
 
-def defer_scripts(site: Site) -> int:
+def defer_scripts(site: Site, warn=None) -> int:
     """Add `defer` to external classic scripts. Skips any page that also has inline code,
-    because deferring an external script can break an inline script that uses its globals."""
+    because deferring an external script can break an inline script that uses its globals.
+
+    A skipped page is reported through `warn`: the `deferred` count alone cannot tell a user
+    whether the flag did nothing because the page was unsafe or because there was nothing to do."""
     count = 0
     for page in [p for p in site if p.suffix == ".html"]:
         html = _text(site, page)
         tags = _SCRIPT.findall(html)
         if any(_is_inline_code(a, body) for a, body in tags):
+            if warn is not None:
+                warn(f"{page}: inline script found, so defer was not added to this page")
             continue
 
         def f(m):

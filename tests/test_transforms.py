@@ -3,6 +3,7 @@ import re
 from pathlib import PurePosixPath as P
 
 from webtim import transforms as T
+from webtim.build import build
 from tests.conftest import png
 
 
@@ -52,6 +53,24 @@ def test_defer_skips_pages_with_inline_code_but_not_data_blocks():
     assert T.defer_scripts(unsafe) == 0 and b"defer" not in unsafe[P("i.html")]
     ok = {P("i.html"): b'<script src="a.js"></script><script type="application/ld+json">{"a":1}</script>'}
     assert T.defer_scripts(ok) == 1
+
+
+def test_defer_reports_a_page_it_skipped():
+    site = {P("i.html"): b'<script src="a.js"></script><script>a.init()</script>'}
+    warnings = []
+    assert T.defer_scripts(site, warn=warnings.append) == 0
+    assert warnings == ["i.html: inline script found, so defer was not added to this page"]
+
+
+def test_defer_warning_reaches_the_build_report(tmp_path):
+    site = tmp_path / "site"
+    site.mkdir()
+    (site / "index.html").write_text(
+        '<html><head><script src="a.js"></script></head><body><script>a.init()</script></body></html>')
+    (site / "a.js").write_text("var a = {};\n")
+    report = build(site, tmp_path / "out", defer=True)
+    assert report["transformations"]["deferred"] == 0
+    assert any("inline script" in warning for warning in report["warnings"]), report["warnings"]
 
 
 def test_defer_does_not_mistake_a_filename_for_an_attribute():
