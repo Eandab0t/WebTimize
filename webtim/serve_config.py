@@ -11,7 +11,8 @@ def _quoted_path(root: str) -> str:
 
     A directory name is user input. Nginx terminates a directive at `;` and Caddy at a newline,
     so an unquoted root such as `out; add_header X yes` becomes two directives. Quotes are enough
-    for punctuation; line breaks and NUL cannot be represented safely and are rejected.
+    for punctuation, except server-specific expansion characters handled by nginx() and caddy().
+    Line breaks and NUL cannot be represented safely and are rejected.
     """
     if re.search(r"[\r\n\x00]", root):
         raise ValueError("server config path must not contain line breaks or NUL bytes")
@@ -20,6 +21,12 @@ def _quoted_path(root: str) -> str:
 
 def nginx(root: str) -> str:
     quoted = _quoted_path(root)
+    # nginx expands $name inside quoted strings and has no escape for a literal $ in root.
+    if "$" in root:
+        raise ValueError(
+            "nginx expands '$' in config strings, so the output path cannot contain '$': "
+            f"{root}. Rename the output directory or use --emit-config caddy."
+        )
     return f"""# Include inside a server {{ }} block.
 root "{quoted}";
 gzip_static on;
@@ -41,6 +48,8 @@ location / {{
 
 def caddy(root: str) -> str:
     quoted = _quoted_path(root)
+    # Caddy expands {placeholders} even inside quoted strings; \{ and \} are literal braces.
+    quoted = quoted.replace("{", "\\{").replace("}", "\\}")
     return f"""# Caddyfile site block body. Caddy serves name.br / name.gz when the client accepts them.
 root * "{quoted}"
 @hashed path_regexp hashed {HASHED_RE}

@@ -73,15 +73,21 @@ Observed line: `root C:\...\out; add_header X-Injected yes;`.
 
 **Fix:** `serve_config._quoted_path()` double-escapes backslashes/quotes and wraps the
 root in a quoted string; CR, LF and NUL are rejected with `ValueError` before a file is
-written. Nginx now receives `root "…";`, Caddy receives `root * "…"`.
+written. Nginx now receives `root "…";`, Caddy receives `root * "…"`. Nginx expands
+`$name` in quoted strings and has no escape for a literal `$` in `root`, so `nginx()`
+rejects a path containing `$` with a clear `ValueError`; Caddy expands `{placeholders}`
+even inside quotes, so `caddy()` escapes braces as `\{` and `\}`.
 
 **Regression tests:** `tests/test_security_audit.py`:
 - `test_server_config_quotes_a_root_that_contains_directive_punctuation`
 - `test_server_config_rejects_line_breaks_that_cannot_be_quoted`
 - `test_build_emits_a_quoted_root_for_a_punctuated_output_directory`
+- `test_server_config_handles_dollar_and_braces_in_the_output_path`
+- `test_build_handles_output_paths_with_braces_and_rejects_dollar_for_nginx`
 
-All pass. Real Nginx/Caddy syntax was **not** re-checked because neither binary is
-installed here; run `nginx -t` / `caddy validate` in the target environment before
+All pass. The `$` and brace cases were checked with real binaries: nginx 1.28.0
+(`nginx -t` and HTTP 200 for a brace path) and Caddy 2.10.2 (`caddy validate` and HTTP 200
+for brace and `$` paths). Run `nginx -t` / `caddy validate` in the target environment before
 deploying the snippet. The previous README claim about a real Nginx 1.24 check predates
 this quoting change and is now explicitly marked as such.
 
