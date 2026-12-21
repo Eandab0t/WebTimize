@@ -266,3 +266,9 @@ Third-party dependencies retain their own licenses.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for test, evidence-handling and release rules.
 See [SECURITY.md](SECURITY.md) for private vulnerability-reporting guidance.
+
+## Deskwell storefront
+
+A [Gumroad product page](https://eandab0t.gumroad.com/l/bbaidq) is being prepared and is not currently available for purchase or download.
+
+[Browse Deskwell's software catalog](https://eandab0t.gumroad.com).
