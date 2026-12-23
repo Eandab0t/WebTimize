@@ -6,6 +6,8 @@ Meant for local/small deployments. For production traffic prefer nginx or Caddy 
 """
 import os
 import re
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path, PurePosixPath
@@ -115,7 +117,45 @@ class Handler(SimpleHTTPRequestHandler):
             return str(root / ".webtim-refused-path")
         return str(candidate)
 
+    def _etag(self, path: str, encoding: str | None) -> str:
+        """Entity tag for a representation; each content coding is a different entity."""
+        stat = os.stat(path)
+        return f'"{stat.st_size:x}-{stat.st_mtime_ns:x}-{encoding or "identity"}"'
+
+    def _not_modified(self, path: str, encoding: str | None) -> tuple[str, bool]:
+        """Return (etag, True) when a conditional GET or HEAD still matches the file.
+
+        `If-None-Match` wins over `If-Modified-Since` per RFC 9110. The timestamp comes from the
+        original file, so both identity and sidecar responses revalidate against the same file.
+        """
+        etag = self._etag(path, encoding)
+        none_match = self.headers.get("If-None-Match")
+        if none_match is not None:
+            for candidate in none_match.split(","):
+                candidate = candidate.strip()
+                if candidate == "*" or candidate.removeprefix("W/") == etag:
+                    return etag, True
+            return etag, False
+        modified_since = self.headers.get("If-Modified-Since")
+        if modified_since is not None:
+            try:
+                since = parsedate_to_datetime(modified_since)
+            except (TypeError, IndexError, OverflowError, ValueError):
+                return etag, False
+            if since.tzinfo is None:
+                since = since.replace(tzinfo=timezone.utc)
+            last_modified = datetime.fromtimestamp(os.stat(path).st_mtime, timezone.utc).replace(microsecond=0)
+            if last_modified <= since.astimezone(timezone.utc):
+                return etag, True
+        return etag, False
+
+    def _send_not_modified(self, etag: str) -> None:
+        self._response_etag = etag
+        self.send_response(304)
+        self.end_headers()
+
     def send_head(self):
+        self._response_etag = None
         path = self.translate_path(self.path)
         if os.path.isdir(path) and self.path.split("?")[0].endswith("/"):
             path = os.path.join(path, "index.html")
@@ -128,22 +168,37 @@ class Handler(SimpleHTTPRequestHandler):
         encoding = choose_encoding(accepts, available)
         if encoding is not None:
             ext = next(ext for enc, ext in SIDECARS if enc == encoding)
+            etag, not_modified = self._not_modified(path, encoding)
+            if not_modified:
+                self._send_not_modified(etag)
+                return None
+            modified = os.stat(path).st_mtime
             f = open(path + ext, "rb")
             self.send_response(200)
             self.send_header("Content-Type", self.guess_type(path))
             self.send_header("Content-Length", str(os.fstat(f.fileno()).st_size))
             self.send_header("Content-Encoding", encoding)
+            self.send_header("Last-Modified", self.date_time_string(modified))
+            self._response_etag = etag
             self.end_headers()
             return f
         if not accepts_identity(accepts):
             self.send_error(406, "No acceptable content coding")
             return None
+        if os.path.isfile(path):
+            etag, not_modified = self._not_modified(path, None)
+            if not_modified:
+                self._send_not_modified(etag)
+                return None
+            self._response_etag = etag
         return super().send_head()
 
     def end_headers(self):
         self.send_header("Vary", "Accept-Encoding")
         hashed = re.search(HASHED_RE, self.path.split("?")[0])
         self.send_header("Cache-Control", LONG if hashed else "no-cache")
+        if getattr(self, "_response_etag", None):
+            self.send_header("ETag", self._response_etag)
         super().end_headers()
 
 
