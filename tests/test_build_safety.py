@@ -235,6 +235,36 @@ def test_broken_symlink_is_reported_and_skipped(tmp_path):
     assert any("broken symlink" in message for message in warnings)
 
 
+def test_well_known_directory_is_copied(tmp_path):
+    site = tmp_path / "site"
+    (site / ".well-known").mkdir(parents=True)
+    (site / "index.html").write_text("<html>x</html>")
+    (site / ".well-known" / "security.txt").write_text("Contact: mailto:security@example.com\n")
+
+    report = build(site, tmp_path / "out")
+
+    assert report["status"] == "ok"
+    shipped = tmp_path / "out" / ".well-known" / "security.txt"
+    assert shipped.read_text() == "Contact: mailto:security@example.com\n"
+    assert not any(".well-known" in warning for warning in report["warnings"])
+
+
+def test_other_hidden_directories_are_skipped_with_a_warning(tmp_path):
+    site = tmp_path / "site"
+    site.mkdir()
+    (site / "index.html").write_text("<html>x</html>")
+    for name in (".git", ".cache"):
+        (site / name).mkdir()
+        (site / name / "secret.txt").write_text("do not ship")
+
+    report = build(site, tmp_path / "out")
+
+    assert not (tmp_path / "out" / ".git").exists()
+    assert not (tmp_path / "out" / ".cache").exists()
+    assert any(".git" in warning and "hidden directory" in warning for warning in report["warnings"])
+    assert any(".cache" in warning and "hidden directory" in warning for warning in report["warnings"])
+
+
 @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="named pipes are not available on this platform")
 def test_named_pipe_is_reported_and_skipped(tmp_path):
     site = tmp_path / "site"

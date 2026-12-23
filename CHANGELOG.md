@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Hidden directories**: source collection now ships `.well-known` (security.txt, ACME challenges,
+  app association files) instead of silently dropping it with every other dot-directory. Other
+  hidden directories are still skipped and now produce a warning naming each one.
+- **Conditional requests on compressed responses**: `webtim-serve` now sends `Last-Modified` and an
+  `ETag` on `.br`/`.gz` sidecar responses and answers matching `If-None-Match` or
+  `If-Modified-Since` requests with `304 Not Modified`. Identity responses also carry an `ETag`, and
+  each content coding has its own tag, so a revisit no longer re-downloads unchanged HTML.
+
 ## 1.0.0 — 2026-12-07
 
 ### Fixed
