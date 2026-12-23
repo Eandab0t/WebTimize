@@ -25,6 +25,7 @@ from webtim import transforms as T
 MINIFIERS = {".html": minify_html, ".css": minify_css, ".js": minify_js}
 COMPRESSIBLE = {".html", ".css", ".js", ".svg", ".json", ".xml", ".txt"}
 SKIP_DIRS = {"node_modules"}
+KEEP_DOT_DIRS = {".well-known"}
 MANIFEST_SCHEMA = 1
 
 
@@ -37,7 +38,8 @@ def collect(input_path: Path, exclude: Path | None = None, refused: list | None 
 
     A symlink that resolves outside the input directory (or is broken) is not followed: a build
     must not ship files from outside the tree the user pointed it at. Such entries are appended to
-    `refused` as (path, reason) so the caller can warn about them.
+    `refused` as (path, reason) so the caller can warn about them. Hidden directories are skipped
+    the same way, except `.well-known` (security.txt, ACME challenges and similar standard files).
     """
     if input_path.is_file():
         return {PurePosixPath(input_path.name): input_path.read_bytes()}
@@ -64,12 +66,21 @@ def collect(input_path: Path, exclude: Path | None = None, refused: list | None 
 
     files = {}
     for root, dirs, names in os.walk(input_path):
-        dirs[:] = [
-            d for d in sorted(dirs)
-            if not d.startswith(".") and d not in SKIP_DIRS
-            and (exclude is None or (Path(root) / d).resolve() != exclude)
-            and allow(Path(root) / d)
-        ]
+        keep = []
+        for d in sorted(dirs):
+            candidate = Path(root) / d
+            if d in SKIP_DIRS:
+                continue
+            if d.startswith(".") and d not in KEEP_DOT_DIRS:
+                if refused is not None:
+                    refused.append((str(candidate), "hidden directory, skipped"))
+                continue
+            if exclude is not None and candidate.resolve() == exclude:
+                continue
+            if not allow(candidate):
+                continue
+            keep.append(d)
+        dirs[:] = keep
         for name in sorted(names):
             path = Path(root) / name
             if not allow(path):
