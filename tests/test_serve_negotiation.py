@@ -21,11 +21,13 @@ def served(site_dir, tmp_path):
     srv.shutdown()
 
 
-def request(base, path, encoding=None, method="GET"):
+def request(base, path, encoding=None, method="GET", headers=None):
     host, port = base.split(":")
     conn = http.client.HTTPConnection(host, int(port), timeout=5)
-    headers = {"Accept-Encoding": encoding} if encoding is not None else {}
-    conn.request(method, path, headers=headers)
+    sent = dict(headers or {})
+    if encoding is not None:
+        sent["Accept-Encoding"] = encoding
+    conn.request(method, path, headers=sent)
     response = conn.getresponse()
     body = response.read()
     result = response.status, {key.lower(): value for key, value in response.getheaders()}, body
@@ -90,6 +92,61 @@ def test_vary_and_cache_headers_on_every_response(served):
     assert request(base, "/index.html")[1]["cache-control"] == "no-cache"
     css = next((out / "css").glob("app.*.css")).name
     assert request(base, f"/css/{css}")[1]["cache-control"] == "public, max-age=31536000, immutable"
+
+
+def test_compressed_response_carries_validators_and_revalidates(served):
+    _, base = served
+    status, headers, _ = request(base, "/index.html", "gzip")
+    assert status == 200 and headers["content-encoding"] == "gzip"
+    assert "last-modified" in headers and headers["etag"].startswith('"')
+
+    status, _, body = request(base, "/index.html", "gzip", headers={
+        "If-Modified-Since": "Wed, 01 Jan 2030 00:00:00 GMT",
+    })
+    assert status == 304 and body == b""
+
+    status, _, body = request(base, "/index.html", "gzip", headers={"If-None-Match": headers["etag"]})
+    assert status == 304 and body == b""
+
+    status, headers2, _ = request(base, "/index.html", "gzip", headers={"If-None-Match": '"stale"'})
+    assert status == 200 and headers2["content-encoding"] == "gzip"
+
+    status, headers3, _ = request(base, "/index.html", "br", method="HEAD", headers={"If-None-Match": headers["etag"]})
+    assert status == 200 and headers3["content-encoding"] == "br"
+
+
+def test_identity_response_carries_etag_and_revalidates(served):
+    _, base = served
+    status, headers, _ = request(base, "/index.html")
+    assert status == 200 and headers["etag"].startswith('"')
+
+    status, _, body = request(base, "/index.html", headers={"If-None-Match": headers["etag"]})
+    assert status == 304 and body == b""
+
+    status, _, body = request(base, "/index.html", headers={"If-Modified-Since": "Wed, 01 Jan 2030 00:00:00 GMT"})
+    assert status == 304 and body == b""
+
+    different_encoding = request(base, "/index.html", "br")[1]["etag"]
+    assert different_encoding != headers["etag"]
+
+
+def test_conditional_request_after_file_change_returns_200(served):
+    import gzip
+    import os
+
+    out, base = served
+    _, headers, _ = request(base, "/index.html", "gzip")
+    data = b"<html><body>changed</body></html>"
+    (out / "index.html").write_bytes(data)
+    (out / "index.html.gz").write_bytes(gzip.compress(data))
+    os.utime(out / "index.html", (2000000000, 2000000000))
+
+    status, headers2, body = request(base, "/index.html", "gzip", headers={
+        "If-None-Match": headers["etag"],
+        "If-Modified-Since": "Wed, 01 Jan 2030 00:00:00 GMT",
+    })
+    assert status == 200 and headers2["etag"] != headers["etag"]
+    assert gzip.decompress(body) == data
 
 
 def test_choose_encoding_prefers_highest_q_then_brotli():
